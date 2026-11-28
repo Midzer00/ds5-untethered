@@ -231,6 +231,7 @@
   /* opts:
        code            language code (canonical)
        enHas(key)      true when en.json has the key
+       enText(key)     the English text (optional): a plain file's line still equal to it is not imported
        base            the language file's current entries ({} for a new language)
        onRemote(keys)  another tab changed these keys: re-read items() and refresh those rows
        onStatus(st)    storage state changed: { mode:'local'|'idb'|'memory', changed, orphans, changedSinceExport, exported, nudge }
@@ -508,6 +509,8 @@
         Object.keys(parsed.items).forEach(function (k) {
           var it = parsed.items[k], b = baseOf(k);
           if (it.t === b) return;
+          // a plain file (often the English file an AI tool translated) that left a line in English did not translate it
+          if (parsed.kind === 'translation' && opts.enText && it.t === opts.enText(k)) return;
           // a plain file says nothing about the base it was made from: take today's file
           if (parsed.kind === 'translation') it.b = b;
           inc[k] = it;

@@ -196,6 +196,7 @@
     var store = DraftStore.open({
       code: code, base: S.base,
       enHas: function (k) { return Object.prototype.hasOwnProperty.call(S.en, k); },
+      enText: function (k) { return Object.prototype.hasOwnProperty.call(S.en, k) ? S.en[k] : null; },
       onRemote: function (keys) { if (S.store === store) remoteKeys(keys); },
       onStatus: function (st) {
         if (S.store !== store) return;
@@ -791,9 +792,27 @@
       b.addEventListener('click', function () { S.confirmDiscard = true; renderStrip(); focusMenu('.tr-keep'); });
       acts.push(h('div', 'tr-actions', null, [b]));
     }
+    // For translating with an AI tool: the whole English file as it is on GitHub; its result comes back through Load Draft File
+    if (S.enBytes) {
+      var en = h('button', 'au-btn tr-quiet tr-en-dl', { type: 'button', html: icon('down', 'sm') + '<span>' + T.downloadEnglish + '</span>' });
+      en.addEventListener('click', downloadEnglish);
+      acts.push(h('p', 'tr-draft-h tr-ai-h', { text: T.aiTitle }), h('p', 'tr-draft-n', { text: T.aiHint }), h('div', 'tr-actions', null, [en]));
+    }
     draftMenu.append.apply(draftMenu, notes.concat(acts));
     if (keep) focusMenu(keep);
   }
+
+  function downloadEnglish() {
+    var url = URL.createObjectURL(new Blob([S.enBytes], { type: 'application/json' }));
+    var a = h('a', null, { href: url, download: ENGLISH_FILE, hidden: true });
+    draftWrap.append(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    S.draftMsg = T.savedAs(ENGLISH_FILE);
+    renderStrip();
+  }
+  var ENGLISH_FILE = 'ds5-untethered-en.json';
 
   function saveDraftFile() {
     var f = S.store.exportFile();
@@ -1481,10 +1500,8 @@
   var spotEls = [], paintEls = [], patches = {}, fitCache = {}, fontsReady = false, imgFull = false, preloadImg = null;
   var mqMobile = window.matchMedia('(max-width: 860px)');
   function mobile() { return mqMobile.matches; }
-  (function () {
-    var m = storeGet(MODE_KEY);
-    S.mode = m === 'visual' || m === 'list' ? m : (window.innerWidth >= 861 ? 'visual' : 'list');
-  })();
+  // Every visit opens on the app's screens (owner's choice); List is one click away and is not remembered across visits.
+  S.mode = 'visual';
 
   // context/manifest.json next to this script. ?context=<url> points elsewhere, on a local host and same origin only.
   var manifestUrl = (function () {
@@ -2566,6 +2583,7 @@
         h('section', 'tr-land-how', { 'aria-labelledby': 'land-how-t' }, [
           h('h3', 'tr-land-label', { id: 'land-how-t', text: T.howTitle }),
           steps,
+          h('p', 'tr-land-ai', { text: T.howAi }),
           h('p', 'tr-land-guide', null, [h('a', 'meta', { href: GUIDE, target: '_blank', rel: 'noopener', text: T.guide })])
         ])
       ]),
