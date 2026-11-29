@@ -363,6 +363,7 @@ a:hover{color:var(--powder-deep)}
 .tr-land .tm-row.is-off .tm-code,.tr-land .tm-row.is-off .tm-stat,.tr-land .tm-row.is-off .tm-note{color:var(--dim)}
 .tr-land .tm-bar{position:absolute;left:0;bottom:0;height:2px;background:var(--powder)}
 .tr-land .tm-row.is-off .tm-bar{background:var(--dim)}
+.tr-land .tm-bar.is-pending{background:repeating-linear-gradient(90deg,var(--powder) 0 4px,transparent 4px 8px);min-width:16px}
 .tr-land .tm-has-by{position:relative;border-top:1px solid var(--line)}
 .tr-land .tm-has-by>.tm-row{position:static;min-height:0;padding-bottom:2px;border-top:0}
 @media (hover:hover){.tr-land .tm-has-by:has(>a.tm-row:hover){background:var(--raven-3)}}

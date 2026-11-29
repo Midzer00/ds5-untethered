@@ -20,7 +20,7 @@
 
   var S = {
     en: null, enKeys: [],
-    langs: {}, existing: [],
+    langs: {}, existing: [], reviewOnly: [],
     code: null, base: {}, isNew: false,
     store: null, storeStatus: null, restored: null, confirmDiscard: false, undo: null, draftMsg: '', edited: false, persistAsked: false,
     bad: {},
@@ -146,6 +146,13 @@
       var got = Langs.state();
       if (got) got.forEach(function (l) {
         if (!C.canonicalCode(l.code).ok) return;
+        if (l.reviewOnly) {
+          // only in an open pull request: not a file the page can start from, but listed with its share in review
+          var R = ensureLang(l.code, false);
+          if (!C.hasText(R.name) && C.hasText(l.name)) R.name = l.name;
+          if (SUGGESTED.indexOf(l.code) < 0 && S.reviewOnly.indexOf(l.code) < 0) S.reviewOnly.push(l.code);
+          return;
+        }
         var L = ensureLang(l.code, true), d = Langs.file(l.code);
         if (L.data) return;
         if (d && S.enKeys.length) { setLangData(l.code, d); return; }
@@ -498,21 +505,27 @@
 
   /* ---------- language choice ---------- */
 
+  // A language that is only in an open pull request: its share, marked as in review
+  function reviewRight(c) {
+    var rv = Langs && Langs.reviewFor ? Langs.reviewFor(c) : null;
+    return rv && rv.n > 0 ? T.reviewShare(pf.format(Math.max(0.01, Math.floor(rv.pct * 100) / 100))) : '';
+  }
+
   function langItems() {
     var items = [], seen = {};
-    var ex = S.existing.slice();
+    var ex = S.existing.concat(S.reviewOnly);
     if (S.code && !S.langs[S.code]) ex.push(S.code);
     if (S.code && S.langs[S.code] && !S.langs[S.code].exists && SUGGESTED.indexOf(S.code) < 0) ex.push(S.code);
     if (ex.length) items.push({ heading: T.existingHeading });
     ex.forEach(function (c) {
       if (seen[c]) return; seen[c] = 1;
       var L = S.langs[c];
-      items.push({ value: c, label: langName(c), lang: c, meta: uiName(c) + ' · ' + c, right: L && L.exists ? (L.pct == null ? '' : pf.format(Math.floor(L.pct * 100) / 100)) : T.newLanguage, selected: c === S.code });
+      items.push({ value: c, label: langName(c), lang: c, meta: uiName(c) + ' · ' + c, right: L && L.exists ? (L.pct == null ? '' : pf.format(Math.floor(L.pct * 100) / 100)) : reviewRight(c) || T.newLanguage, selected: c === S.code });
     });
     var wanted = SUGGESTED.filter(function (c) { return !seen[c]; });
     if (wanted.length) items.push({ heading: T.suggestedHeading });
     wanted.forEach(function (c) {
-      items.push({ value: c, label: nativeName(c), lang: c, meta: uiName(c) + ' · ' + c, right: T.newLanguage, selected: c === S.code });
+      items.push({ value: c, label: nativeName(c), lang: c, meta: uiName(c) + ' · ' + c, right: reviewRight(c) || T.newLanguage, selected: c === S.code });
     });
     items.push({ divider: true });
     items.push({ value: '__other', label: T.other });
@@ -659,9 +672,16 @@
   function renderCredit() {
     var names = Langs && Langs.creditsFor && S.status === 'ready' && S.code ? Langs.creditsFor(S.code) : [];
     var f = names.length ? Langs.creditNodes(T.translatedBy, names) : null;
+    // Strings waiting in an open pull request are not in this draft: say so, so nobody does them twice unknowingly
+    var rv = Langs && Langs.reviewFor && S.status === 'ready' && S.code ? Langs.reviewFor(S.code) : null;
+    var rn = rv && rv.n > 0 && /^https:\/\/github\.com\//.test(rv.url || '') ? rv : null;
     byLine.textContent = '';
     if (f) byLine.append(f);
-    byLine.hidden = !f;
+    if (rn) {
+      if (f) byLine.append(' · ');
+      byLine.append(h('a', null, { href: rn.url, target: '_blank', rel: 'noopener', text: T.inReview(fmt(rn.n), rn.login) }));
+    }
+    byLine.hidden = !f && !rn;
   }
 
   function renderState() {

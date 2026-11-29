@@ -738,6 +738,7 @@ a.tm-row:focus-visible{outline:2px solid var(--powder);outline-offset:-2px;color
 .tm-row.is-off .tm-code,.tm-row.is-off .tm-stat,.tm-row.is-off .tm-note{color:var(--dim)}
 .tm-bar{position:absolute;left:0;bottom:0;height:2px;background:var(--powder)}
 .tm-row.is-off .tm-bar{background:var(--dim)}
+.tm-bar.is-pending{background:repeating-linear-gradient(90deg,var(--powder) 0 4px,transparent 4px 8px);min-width:16px}
 .tm-has-by{position:relative;border-top:1px solid var(--line)}
 .tm-has-by>.tm-row{position:static;min-height:0;padding-bottom:2px;border-top:0}
 @media (hover:hover){.tm-has-by:has(>a.tm-row:hover){background:var(--raven-3)}}

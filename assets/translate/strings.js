@@ -147,6 +147,8 @@ window.TrStrings = {
     recommended: 'Recommended',
     // Translator credits: the line in the toolbar and the opt-out in the send sheet
     translatedBy: 'Translated by',
+    inReview: function (n, login) { return n + (n === '1' ? ' string' : ' strings') + (login ? ' by @' + login : '') + ' in review, not in this draft'; },
+    reviewShare: function (p) { return p + ' in review'; },
     unlisted: 'Do not list my name among the translators or as the commit author',
     unlistedPaste: 'To stay unlisted, say so in the pull request.',
     unlistedForm: 'To stay unlisted, tick the same box in the form.',

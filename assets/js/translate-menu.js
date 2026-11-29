@@ -5,14 +5,24 @@
 // page's landing screen as window.DS5TranslateLangs; that page loads this file without any [data-tm] trigger.
 // The translator credits (translators.json on the repo's translation-data branch) load with the list and show as a
 // small "by @a, @b +N" line under a language. Without that file (a 404 before the branch exists) there is no line.
+// Translations waiting in an open pull request (the intake's branches translate/<user id>/<code>) are read from that
+// pull request's file and shown as "in review": a language only there is listed with its share and a note that it is
+// not in the app yet. Without the pull request list (rate limit, offline) nothing is shown for them.
+// The app offers a volunteer language only from SHIP_SHARE of the strings (StringCatalog.ShipShare), so a file below it
+// is marked as not in the app yet, with the same dashed bar.
 (function () {
   'use strict';
 
   var DIR = 'src/Kopru.Core/Localization/strings';
   var API = 'https://api.github.com/repos/Midzer00/ds5-untethered/contents/' + DIR;
+  var REPO_NAME = 'Midzer00/ds5-untethered';
+  var PULLS = 'https://api.github.com/repos/' + REPO_NAME + '/pulls?state=open&per_page=100';
+  var RAW_AT = function (sha, code) { return 'https://raw.githubusercontent.com/' + REPO_NAME + '/' + sha + '/' + DIR + '/' + code + '.json'; };
+  var REVIEW_BRANCH = /^translate\/\d+\/([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)$/;
   var RAW = 'https://raw.githubusercontent.com/Midzer00/ds5-untethered/main/' + DIR + '/';
   var SUGGESTED = ['zh-Hans', 'ru', 'es', 'pt-BR', 'de', 'ja', 'fr', 'pl', 'ko'];
   var MAINTAINED = 'tr';
+  var SHIP_SHARE = 0.95;
   var CACHE_KEY = 'ds5-translate-menu';
   var CODE = /^([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)\.json$/;
   var CREDITS_URL = 'https://raw.githubusercontent.com/Midzer00/ds5-untethered/translation-data/translators.json';
@@ -25,19 +35,25 @@
       title: 'Translate DS5 Untethered', line: 'Pick a language. A few lines already help.',
       pct: function (n) { return n + '% translated'; }, under: '<1% translated',
       notStarted: 'Not started', maintained: 'Maintained by the project', by: 'by',
+      reviewOnly: 'In review, not in the app yet', reviewMore: function (p) { return p + ' in review'; },
+      notShipped: 'Not in the app yet',
       other: 'Other Language…', open: 'Open the Translation Page', close: 'Close'
     },
     tr: {
       title: 'DS5 Untethered’ı Çevir', line: 'Bir dil seç. Birkaç satır bile işe yarar.',
       pct: function (n) { return '%' + n + ' çevrildi'; }, under: '<%1 çevrildi',
       notStarted: 'Başlanmadı', maintained: 'Proje tarafından çevriliyor', by: 'çeviren:',
+      reviewOnly: 'İncelemede, henüz yayında değil', reviewMore: function (p) { return p + ' incelemede'; },
+      notShipped: 'Henüz yayında değil',
       other: 'Başka Bir Dil…', open: 'Çeviri Sayfasını Aç', close: 'Kapat'
     }
   };
 
   /* ---------- data ---------- */
 
-  // langs: null while loading, false after a failure, else [{ code, name, pct }] of the files that exist.
+  // langs: null while loading, false after a failure, else [{ code, name, pct, review }]: the files that exist (pct),
+  // plus languages found only in an open pull request (pct null). review: { pct, n, pr, url, login } of the open pull
+  // request with the most text for that language, or null.
   // files: the parsed files of this load (not cached), so the translation page need not fetch them again.
   var langs = null, loading = null, files = {};
   try { var c = JSON.parse(sessionStorage.getItem(CACHE_KEY)); if (c && Array.isArray(c.langs)) langs = c.langs; } catch (e) { /* none */ }
@@ -57,6 +73,21 @@
     var keys = Object.keys(en).filter(function (k) { return k !== '@name'; }), n = 0;
     keys.forEach(function (k) { var v = data[k]; if (typeof v === 'string' && v.trim() !== '') n++; });
     return keys.length ? n / keys.length : 0;
+  }
+
+  // The open intake pull requests as [{ code, data, pr, url, login }]. Never rejects; [] when the list fails.
+  function loadReviews() {
+    return getJson(PULLS).then(function (list) {
+      if (!Array.isArray(list)) return [];
+      return Promise.all(list.map(function (p) {
+        var head = p && p.head, m = head && typeof head.ref === 'string' && REVIEW_BRANCH.exec(head.ref);
+        if (!m || !head.repo || head.repo.full_name !== REPO_NAME || !/^[0-9a-f]{40}$/.test(head.sha || '')) return null;
+        var by = /by @([A-Za-z0-9-]{1,39})\s*$/.exec(p.title || '');
+        return getJson(RAW_AT(head.sha, m[1])).then(function (d) {
+          return isObj(d) ? { code: m[1], data: d, pr: p.number, url: p.html_url, login: by ? by[1] : null } : null;
+        }, function () { return null; });
+      })).then(function (r) { return r.filter(Boolean); });
+    }, function () { return []; });
   }
 
   // opts.en: a function returning a promise of en.json, for a page that loads it anyway. Never rejects;
@@ -79,14 +110,23 @@
     }).then(function (jobs) { return Promise.all(jobs); });
 
     var en = opts && opts.en ? Promise.resolve().then(opts.en) : getJson(RAW + 'en.json');
-    loading = Promise.all([en, listed, loadCredits()]).then(function (r) {
+    loading = Promise.all([en, listed, loadCredits(), loadReviews()]).then(function (r) {
       var en = r[0];
       if (!isObj(en)) throw new Error('en');
       files = {};
       langs = r[1].filter(Boolean).map(function (f) {
         var ok = isObj(f.data);
         if (ok) files[f.code] = f.data;
-        return { code: f.code, name: ok && typeof f.data['@name'] === 'string' ? f.data['@name'] : null, pct: ok ? percent(en, f.data) : null };
+        return { code: f.code, name: ok && typeof f.data['@name'] === 'string' ? f.data['@name'] : null, pct: ok ? percent(en, f.data) : null, review: null };
+      });
+      r[3].forEach(function (p) {
+        var low = p.code.toLowerCase();
+        if (low === 'en' || low === MAINTAINED) return;
+        var l = langs.filter(function (x) { return x.code.toLowerCase() === low; })[0];
+        if (!l) { l = { code: p.code, name: null, pct: null, review: null, reviewOnly: true }; langs.push(l); }
+        if (!l.name && typeof p.data['@name'] === 'string') l.name = p.data['@name'];
+        var pct = percent(en, p.data), n = Math.round(pct * Object.keys(en).filter(function (k) { return k !== '@name'; }).length);
+        if (!l.review || pct > l.review.pct) l.review = { pct: pct, n: n, pr: p.pr, url: p.url, login: p.login };
       });
       try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ langs: langs })); } catch (e) { /* storage may be blocked */ }
     }).catch(function () {
@@ -192,19 +232,24 @@
   // then Other Language. hrefFor(code) links a language; hrefFor(null) links Other Language.
   function rows(T, hrefFor) {
     var out = [], seen = {};
-    var push = function (code, name, pct, state) {
+    var push = function (code, name, pct, state, review) {
       seen[code.toLowerCase()] = 1;
       var tr = code.toLowerCase() === MAINTAINED;
+      var has = typeof pct === 'number', rv = !tr && review && typeof review.pct === 'number' ? review.pct : null;
+      // Only in review: its share, drawn as a review bar. In the app with more in review: the app's share and a note.
+      var only = !has && rv != null, more = has && rv != null && rv > pct, unshipped = !tr && has && pct < SHIP_SHARE;
       out.push({
-        code: code, name: nativeName(code, name), off: tr, note: tr ? T.maintained : null, pct: typeof pct === 'number' ? pct : null,
-        status: state === 'loading' ? '…' : typeof pct === 'number' ? pctText(T, pct) : state === 'new' ? T.notStarted : '',
+        code: code, name: nativeName(code, name), off: tr, pct: has ? pct : only ? rv : null, pending: only || unshipped,
+        note: tr ? T.maintained : only ? T.reviewOnly : more ? T.reviewMore(pctText(T, rv)) : unshipped ? T.notShipped : null,
+        status: state === 'loading' ? '…' : has ? pctText(T, pct) : only ? pctText(T, rv) : state === 'new' ? T.notStarted : '',
         href: tr ? null : hrefFor(code), by: tr ? [] : creditsFor(code), byLead: T.by
       });
     };
+    var share = function (l) { return typeof l.pct === 'number' ? l.pct : l.review ? l.review.pct : -1; };
     if (langs) {
       langs.filter(function (l) { return l.code.toLowerCase() !== 'en'; })
-        .sort(function (a, b) { return (b.pct == null ? -1 : b.pct) - (a.pct == null ? -1 : a.pct); })
-        .forEach(function (l) { push(l.code, l.name, l.pct, 'known'); });
+        .sort(function (a, b) { return share(b) - share(a); })
+        .forEach(function (l) { push(l.code, l.name, l.pct, 'known', l.review); });
       SUGGESTED.forEach(function (c) { if (!seen[c.toLowerCase()]) push(c, null, null, 'new'); });
     } else {
       // Before the data arrives (or without it) the static list still works
@@ -224,7 +269,7 @@
     if (o.code) { name.lang = o.code; item.append(name, el('span', 'tm-code meta', o.code)); } else item.append(name);
     if (o.status != null) item.append(el('span', 'tm-stat meta', o.status));
     if (o.note) item.append(el('span', 'tm-note meta', o.note));
-    if (o.pct != null) { var bar = el('i', 'tm-bar'); bar.style.width = Math.max(0, Math.min(100, o.pct * 100)) + '%'; item.append(bar); }
+    if (o.pct != null) { var bar = el('i', 'tm-bar' + (o.pending ? ' is-pending' : '')); bar.style.width = Math.max(0, Math.min(100, o.pct * 100)) + '%'; item.append(bar); }
     li.append(item);
     // The names are links of their own, so the line sits beside the row's link, not in it
     var by = o.by && o.by.length ? creditNodes(o.byLead || TEXT.en.by, o.by) : null;
@@ -235,6 +280,11 @@
   window.DS5TranslateLangs = {
     SUGGESTED: SUGGESTED, MAINTAINED: MAINTAINED, text: TEXT,
     state: function () { return langs; },
+    reviewFor: function (code) {
+      if (!langs || !code) return null;
+      var l = langs.filter(function (x) { return x.code.toLowerCase() === code.toLowerCase(); })[0];
+      return l && l.review ? l.review : null;
+    },
     file: function (code) { return Object.prototype.hasOwnProperty.call(files, code) ? files[code] : null; },
     load: load, rows: rows, rowEl: rowEl, nativeName: nativeName, pctText: pctText,
     loadCredits: loadCredits, credits: function () { return credits; }, creditsFor: creditsFor,
