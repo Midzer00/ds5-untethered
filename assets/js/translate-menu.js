@@ -23,10 +23,11 @@
   var SUGGESTED = ['zh-Hans', 'ru', 'es', 'pt-BR', 'de', 'ja', 'fr', 'pl', 'ko'];
   var MAINTAINED = 'tr';
   var SHIP_SHARE = 0.95;
-  var CACHE_KEY = 'ds5-translate-menu';
+  var CACHE_KEY = 'ds5-translate-menu-2';
+  var CACHE_MS = 10 * 60 * 1000; // a list older than this is fetched again, so merged translations show up
   var CODE = /^([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)\.json$/;
   var CREDITS_URL = 'https://raw.githubusercontent.com/Midzer00/ds5-untethered/translation-data/translators.json';
-  var CREDITS_KEY = 'ds5-translate-credits';
+  var CREDITS_KEY = 'ds5-translate-credits-2';
   var CREDITS_SHOWN = 3;
   var LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 
@@ -56,7 +57,7 @@
   // request with the most text for that language, or null.
   // files: the parsed files of this load (not cached), so the translation page need not fetch them again.
   var langs = null, loading = null, files = {};
-  try { var c = JSON.parse(sessionStorage.getItem(CACHE_KEY)); if (c && Array.isArray(c.langs)) langs = c.langs; } catch (e) { /* none */ }
+  try { var c = JSON.parse(sessionStorage.getItem(CACHE_KEY)); if (c && Array.isArray(c.langs) && Date.now() - c.at < CACHE_MS) langs = c.langs; } catch (e) { /* none */ }
 
   function getJson(url, ms) {
     var ctl = window.AbortController ? new AbortController() : null;
@@ -128,7 +129,7 @@
         var pct = percent(en, p.data), n = Math.round(pct * Object.keys(en).filter(function (k) { return k !== '@name'; }).length);
         if (!l.review || pct > l.review.pct) l.review = { pct: pct, n: n, pr: p.pr, url: p.url, login: p.login };
       });
-      try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ langs: langs })); } catch (e) { /* storage may be blocked */ }
+      try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ langs: langs, at: Date.now() })); } catch (e) { /* storage may be blocked */ }
     }).catch(function () {
       langs = false; loading = null; // the next opening tries again
     });
@@ -140,7 +141,7 @@
   // credits: null until loaded, false when there is no file (404) or it failed, else { code: [login, ...] }.
   // A 404 is kept for the session; any other failure is tried again on the next page.
   var credits = null, creditsLoading = null;
-  try { var cc = JSON.parse(sessionStorage.getItem(CREDITS_KEY)); if (cc && (cc.none || isObj(cc.langs))) credits = cc.none ? false : cc.langs; } catch (e) { /* none */ }
+  try { var cc = JSON.parse(sessionStorage.getItem(CREDITS_KEY)); if (cc && Date.now() - cc.at < CACHE_MS && (cc.none || isObj(cc.langs))) credits = cc.none ? false : cc.langs; } catch (e) { /* none */ }
 
   // translators.json -> { code: [login, ...] }: valid GitHub logins only, no bots, no duplicates, the file's order
   function parseCredits(j) {
@@ -166,10 +167,10 @@
     if (creditsLoading) return creditsLoading;
     creditsLoading = getJson(CREDITS_URL).then(function (j) {
       credits = parseCredits(j);
-      try { sessionStorage.setItem(CREDITS_KEY, JSON.stringify({ langs: credits })); } catch (e) { /* storage may be blocked */ }
+      try { sessionStorage.setItem(CREDITS_KEY, JSON.stringify({ langs: credits, at: Date.now() })); } catch (e) { /* storage may be blocked */ }
     }, function (e) {
       credits = false;
-      if (e && e.status === 404) { try { sessionStorage.setItem(CREDITS_KEY, JSON.stringify({ none: true })); } catch (x) { /* blocked */ } }
+      if (e && e.status === 404) { try { sessionStorage.setItem(CREDITS_KEY, JSON.stringify({ none: true, at: Date.now() })); } catch (x) { /* blocked */ } }
     }).then(function () { creditsLoading = null; });
     return creditsLoading;
   }
