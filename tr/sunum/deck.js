@@ -28,13 +28,11 @@
   }
 
   function fitStage() {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const isFs = !!document.fullscreenElement;
-    document.body.classList.toggle('is-fullscreen', isFs);
-    const pad = isFs ? 0 : 24;
-    const scale = Math.min((vw - pad) / 1920, (vh - pad) / 1080);
-    stage.style.transform = `scale(${Math.max(0.2, scale)})`;
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = document.documentElement.clientHeight || window.innerHeight;
+    document.body.classList.toggle('is-fullscreen', !!document.fullscreenElement);
+    const scale = Math.min(vw / 1920, vh / 1080);
+    stage.style.transform = `translate(-50%, -50%) scale(${Math.max(0.15, scale)})`;
   }
   window.addEventListener('resize', fitStage);
   document.addEventListener('fullscreenchange', fitStage);
