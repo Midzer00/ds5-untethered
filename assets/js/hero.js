@@ -1,4 +1,4 @@
-// The hero film plays once by itself and rests on its last frame. Beats are fractions of its duration.
+// The hero rests on a still until the viewer plays the intro. Beats are fractions of its duration.
 import { base } from './assets.js';
 import { root, sstep, cine } from './core.js';
 import { filmTime } from './fx.js';
@@ -7,7 +7,7 @@ const DEFAULTS = { release: 0.6, igniteStart: 0.6, igniteEnd: 0.8 };
 // Where the controller rests in the film's frame: centre x, centre y and width as fractions of the frame (manifest: settleBox).
 const SETTLE_BOX = { desktop: [0.5, 0.315, 0.4], mobile: [0.5, 0.27, 0.8] }, CTRL_ASPECT = 0.6;
 // The film starts only once it can play through; if that takes longer than LOAD_LIMIT_MS it is skipped for the still.
-const BEAT_MS = 350, LOAD_LIMIT_MS = 2500, SEEN = 'ds5-intro-seen';
+const BEAT_MS = 350, LOAD_LIMIT_MS = 2500;
 
 // Development only: ?proxy=1 plays the proxy film in assets/dev/hero-proxy/ with its events.json; the manifest is not changed.
 async function withProxy(M) {
@@ -22,11 +22,11 @@ async function withProxy(M) {
   }
   return { ...M, hero };
 }
-const remember = () => { try { sessionStorage.setItem(SEEN, '1'); } catch { /* storage may be blocked */ } };
 
 export async function heroFilm(M) {
   M = await withProxy(M);
   const home = document.getElementById('home'), video = home.querySelector('.hero-video'), still = home.querySelector('.hero-still');
+  const placeholder = home.querySelector('.hero-placeholder');
   const skip = document.getElementById('skip'), replay = document.getElementById('replay'), source = document.getElementById('source');
   let key = '', set = null, E = DEFAULTS, frac = 0, ready = false, started = false, playing = false, vfc = false, timer = 0, inView = true, past = false;
 
@@ -70,12 +70,12 @@ export async function heroFilm(M) {
   // The still replaces the film once it is decoded, so a skip never shows an empty frame.
   const showStill = drop => {
     const want = base + set.last; still.src = want;
-    still.decode().catch(() => {}).finally(() => { if (still.src === want && home.classList.contains('done')) { still.hidden = false; video.hidden = true; if (drop) unload(); } });
+    still.decode().catch(() => {}).finally(() => { if (still.src === want && home.classList.contains('done')) { still.hidden = false; video.hidden = true; placeholder.hidden = true; if (drop) unload(); } });
   };
   // Rests on the last frame: the film's own, or the still when the film is skipped or cannot play.
   const finish = (useStill, drop) => {
     clearTimeout(timer); playing = false; started = false; video.pause();
-    frac = 1; render(); remember();
+    frac = 1; render();
     home.classList.remove('intro'); home.classList.add('done'); root.classList.remove('intro-on');
     if (useStill) showStill(drop);
   };
@@ -90,6 +90,7 @@ export async function heroFilm(M) {
   };
   const load = () => {
     video.poster = base + set.first;
+    video.preload = 'auto';
     video.replaceChildren();
     const list = sources(), giveUp = () => { if (!ready) finish(true, true); };
     if (!list.length) { finish(true); return; }
@@ -103,12 +104,11 @@ export async function heroFilm(M) {
   };
   const intro = () => {
     home.classList.remove('done'); home.classList.add('intro'); root.classList.add('intro-on');
-    still.hidden = true; video.hidden = false; frac = 0; render();
+    placeholder.hidden = true; still.hidden = true; video.hidden = false; frac = 0; render();
     if (ready) { video.currentTime = 0; started = true; sync(); } else load();
   };
 
   use(pick());
-  const film = root.classList.contains('film'); // decided in the page head, together with the poster preload
   video.muted = true; video.defaultMuted = true; video.playsInline = true;
   // A backdrop, not a player: no picture-in-picture, casting or full-screen overlays from the browser.
   video.disablePictureInPicture = true; video.disableRemotePlayback = true; video.controls = false;
@@ -147,6 +147,5 @@ export async function heroFilm(M) {
   });
 
   onScroll();
-  root.classList.remove('film');
-  if (film) intro(); else { home.classList.add('intro'); finish(true); }
+  finish(true);
 }

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DualSense haptics and adaptive triggers not working on PC? | DS5 Untethered</title>
+  <meta name="description" content="Troubleshoot missing DualSense game haptics and trigger effects over Bluetooth on Windows with DS5 Untethered.">
+  <link rel="canonical" href="https://ds5untethered.com/troubleshooting/">
+  <link rel="alternate" hreflang="en" href="https://ds5untethered.com/troubleshooting/">
+  <link rel="alternate" hreflang="tr" href="https://ds5untethered.com/tr/sorun-giderme/">
+  <link rel="alternate" hreflang="x-default" href="https://ds5untethered.com/troubleshooting/">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="/assets/brand/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="stylesheet" href="/assets/guide.css?v=100cebf212">
+</head>
+<body>
+  <header class="bar"><div class="bar-inner">
+    <a class="brand" href="/"><img src="/assets/brand/icon-192.png" alt="">DS5 Untethered</a>
+    <nav aria-label="Pages"><a href="/">Home</a><a href="/tr/sorun-giderme/" hreflang="tr" lang="tr">Türkçe</a></nav>
+  </div></header>
+  <main>
+    <h1>DualSense haptics and adaptive triggers on PC</h1>
+    <p class="lead">Some games can send basic rumble or trigger effects over Bluetooth. The game’s detailed haptics typically need a wired DualSense. DS5 Untethered presents a wired controller to supporting games and relays the effects over Bluetooth.</p>
+    <h2>The game sees the controller, but effects are missing</h2>
+    <ol>
+      <li>Check that the game supports native DualSense effects on PC over USB. Under <strong>Games</strong> the app lists titles it recognizes.</li>
+      <li>Check that the two drivers are present and Virtual Controller is on in Overview.</li>
+      <li>Use <strong>Automatic</strong> or <strong>DualSense</strong> for that game’s controller type. For a Steam game, try disabling Steam Input for that game to let it see the DualSense directly. Restart after a change.</li>
+      <li>In <strong>Haptics And Triggers → Game’s Own Effects</strong>, check that Game Haptics and Trigger Strength are above zero.</li>
+    </ol>
+    <h2>Effects stutter or cut out</h2>
+    <p>Run the Bluetooth Adapter Test. Move the controller closer. If you use a USB Bluetooth adapter, try putting it on a USB 2.0 extension away from USB 3.0 devices and crowded wireless receivers.</p>
+    <h2>The game has no native DualSense effects</h2>
+    <p>Try Xbox and DS4 Rumble, custom triggers, or Turn Sound Into Haptics for that game.</p>
+    <figure>
+      <img src="/assets/app/en/haptics-triggers-ds5.webp" alt="Check the game’s haptics and trigger strength in the Game’s Own Effects tab." width="1600" height="900" loading="lazy" decoding="async">
+      <figcaption>Check the game’s haptics and trigger strength in the Game’s Own Effects tab.</figcaption>
+    </figure>
+    <a class="cta" href="https://github.com/Midzer00/ds5-untethered/releases/latest">Download for Windows</a>
+    <p><a href="/setup/">Read the setup guide</a> · <a href="https://github.com/Midzer00/ds5-untethered/discussions">Ask on GitHub</a></p>
+  </main>
+  <footer><a href="/">DS5 Untethered</a> · <a href="https://github.com/Midzer00/ds5-untethered">GitHub</a></footer>
+</body>
+</html>

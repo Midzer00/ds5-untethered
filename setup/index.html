@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How to set up a DualSense over Bluetooth on Windows | DS5 Untethered</title>
+  <meta name="description" content="Pair a PS5 DualSense with Windows 10 or 11 and set up DS5 Untethered for wireless game haptics and adaptive triggers.">
+  <link rel="canonical" href="https://ds5untethered.com/setup/">
+  <link rel="alternate" hreflang="en" href="https://ds5untethered.com/setup/">
+  <link rel="alternate" hreflang="tr" href="https://ds5untethered.com/tr/kurulum/">
+  <link rel="alternate" hreflang="x-default" href="https://ds5untethered.com/setup/">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="/assets/brand/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="stylesheet" href="/assets/guide.css?v=100cebf212">
+</head>
+<body>
+  <header class="bar"><div class="bar-inner">
+    <a class="brand" href="/"><img src="/assets/brand/icon-192.png" alt="">DS5 Untethered</a>
+    <nav aria-label="Pages"><a href="/">Home</a><a href="/tr/kurulum/" hreflang="tr" lang="tr">Türkçe</a></nav>
+  </div></header>
+  <main>
+    <h1>Set up a DualSense over Bluetooth on Windows</h1>
+    <p class="lead">Use your PC’s built-in Bluetooth or a standard USB Bluetooth adapter. DS5 Untethered sends the effects of supported games to your DualSense over Bluetooth.</p>
+    <h2>What you need</h2>
+    <p>A 64-bit Windows 10 or 11 PC, a DualSense or DualSense Edge, and Bluetooth.</p>
+    <h2>Set it up</h2>
+    <ol>
+      <li>Open the latest release and download <code>DS5-Untethered-&lt;version&gt;-Setup.exe</code>.</li>
+      <li>Install <a href="https://github.com/vadimgrn/usbip-win2/releases">usbip-win2</a> and <a href="https://github.com/nefarius/HidHide/releases">HidHide</a> from their official release pages. Their installers need administrator rights. Restart if Setup asks you to.</li>
+      <li>With the controller off, hold <strong>Create</strong> and <strong>ø</strong> until the light blinks. In Windows Bluetooth settings, add the controller.</li>
+      <li>Open DS5 Untethered and complete <strong>Setup</strong>. It checks the drivers and runs a Bluetooth connection test.</li>
+      <li>Check that Overview shows a connected controller with Virtual Controller on. Launch a game with native DualSense effects. If the game ignores those effects, check its Steam Input setting and restart the game after changing it.</li>
+    </ol>
+    <figure>
+      <img src="/assets/app/en/overview-ds5.webp" alt="The Overview shows the controller status, virtual controller and live Bluetooth link." width="1600" height="900" loading="lazy" decoding="async">
+      <figcaption>The Overview shows the controller status, virtual controller and live Bluetooth link.</figcaption>
+    </figure>
+    <a class="cta" href="https://github.com/Midzer00/ds5-untethered/releases/latest">Download for Windows</a>
+    <p><a href="/troubleshooting/">Fix haptics and trigger issues</a> · <a href="https://github.com/Midzer00/ds5-untethered/discussions">Ask on GitHub</a></p>
+  </main>
+  <footer><a href="/">DS5 Untethered</a> · <a href="https://github.com/Midzer00/ds5-untethered">GitHub</a></footer>
+</body>
+</html>
