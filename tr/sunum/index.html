@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>DS5 Untethered — Sunum</title>
+  <link rel="icon" type="image/png" href="../../assets/brand/icon-192.png">
+  <link rel="stylesheet" href="../../assets/app-ui/tokens.css">
+  <link rel="stylesheet" href="../../assets/app-ui/app-ui.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="viewport">
+  <div id="stage">
+    <div class="stage-ambient" aria-hidden="true"></div>
+    <div class="stage-grid" aria-hidden="true"></div>
+
+    <main class="slides" id="slidesRoot">
+
+      <!-- ==================== SLAYT 1: KAPAK ==================== -->
+      <section class="slide hero-slide active"
+        data-title="DualSense Artık PC'de de Kablosuz">
+        <div class="hero-bg">
+          <video id="heroVideo" src="../../assets/video/hero-desktop.mp4" poster="../../assets/img/hero-desktop-last.webp" muted playsinline autoplay loop></video>
+          <div class="hero-vignette"></div>
+        </div>
+        <div class="hero-event anim d1">
+          <img src="assets/logos/claude-icon.svg" alt="Claude">
+          <span class="ev-claude">Claude</span>
+          <span class="ev-sep">·</span>
+          <span class="ev-night" lang="en">Show Your Project Night</span>
+        </div>
+        <div class="hero-content">
+          <div class="hero-logo-row anim d1">
+            <img src="../../assets/brand/logo.png" alt="DS5 Untethered logosu">
+          </div>
+          <h1 class="hero-h1 anim d2">DualSense Artık<br><span style="color:var(--powder)">PC'de de Kablosuz</span></h1>
+          <p class="hero-sub anim d3">
+            Oyunların kabloyla gönderdiği haptik titreşimi ve adaptif tetikleri PC'de Bluetooth'la çalıştıran açık kaynak Windows uygulaması.
+          </p>
+        </div>
+        <div class="hero-author anim d4">Ömer Dursun</div>
+      </section>
+
+      <!-- ==================== SLAYT 2: KABLO ÇIKINCA NE OLUYOR ==================== -->
+      <section class="slide" id="unplugScene"
+        data-title="Kabloyu Çekince Efektler Gidiyor">
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:20px;" class="anim d1">
+          <div>
+            <h2 class="slide-title" style="margin-bottom:6px;">Kabloyu Çekince <span class="accent">Efektler Gidiyor</span></h2>
+            <p class="slide-lead" style="margin-bottom:0;">PC'de kabloyu çıkardığın an oyun başka bir cihaz görüyor; ince haptik ve adaptif tetikler kapanıyor.</p>
+          </div>
+          <button type="button" class="osd-btn" id="unplugAutoBtn">Döngüyü Duraklat</button>
+        </div>
+
+        <div class="unplug-grid anim d2">
+          <div class="unplug-steps">
+            <button type="button" class="mode-card active" data-state="0">
+              <div class="mode-label">1 · USB Kablosu Takılı</div>
+              <h3>Her Şey Çalışıyor ama Masaya Bağlısın</h3>
+              <p>Kablo takılıyken oyun 48 kHz ses kanalından ince haptik dalgasını, tetik sertliğini ve kendi ışık rengini eksiksiz gönderiyor.</p>
+            </button>
+
+            <button type="button" class="mode-card bad" data-state="1">
+              <div class="mode-label">2 · Kabloyu Çekince (Normal Bluetooth)</div>
+              <h3>Haptik de Tetik Direnci de Kesiliyor</h3>
+              <p>Fişi çektiğin anda ses tabanlı haptik düz motor titreşimine düşüyor, çoğu oyunda adaptif tetikler ve oyun ışığı da kapanıyor.</p>
+            </button>
+
+            <button type="button" class="mode-card" data-state="2">
+              <div class="mode-label">3 · DS5 Untethered Açıkken</div>
+              <h3>Kablo Yok ama Bütün Efektler Geri Geliyor</h3>
+              <p>Oyun bilgisayarda sanal kablolu kumanda gördüğü için efektleri kesmiyor; uygulama hepsini Bluetooth'tan eldeki kumandaya geçiriyor.</p>
+            </button>
+          </div>
+
+          <div class="unplug-stage">
+            <canvas class="unplug-cable"></canvas>
+            <div class="pad unplug-pad"></div>
+            <div class="fx-pills">
+              <span class="fx-pill on" data-badge="haptics">Haptik: Açık</span>
+              <span class="fx-pill on" data-badge="triggers">Adaptif Tetik: Açık</span>
+              <span class="fx-pill on" data-badge="light">Oyun Işığı: Açık</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLAYT 3: NASIL ÇALIŞIYOR ==================== -->
+      <section class="slide"
+        data-title="Nasıl Çalışıyor?">
+        <h2 class="slide-title anim d1">Nasıl <span class="accent">Çalışıyor?</span></h2>
+        <p class="slide-lead anim d1">Kumandaya Bluetooth'la bağlanıp aynı bilgisayarda kabloyla takılı görünen sanal bir DualSense oluşturuyor; ayrı adaptör gerekmiyor.</p>
+
+        <div class="arch-wrap anim d2">
+          <svg class="arch-svg" viewBox="0 0 1700 355" role="img" aria-label="DS5 Untethered veri akışı">
+            <defs>
+              <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#b6ddf3"/>
+              </marker>
+              <marker id="arrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#ffb547"/>
+              </marker>
+              <marker id="arrRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#ff6270"/>
+              </marker>
+            </defs>
+
+            <!-- İleri Girdi Okları -->
+            <path d="M 245 104 L 545 104" stroke="#b6ddf3" stroke-width="3.5" fill="none" class="flow-in" marker-end="url(#arrBlue)"/>
+            <text x="395" y="86" text-anchor="middle" fill="#b6ddf3" font-family="Cascadia Mono, monospace" font-size="13.5" font-weight="600">Bluetooth Girdi (0x31)</text>
+
+            <path d="M 855 104 L 1055 104" stroke="#b6ddf3" stroke-width="3.5" fill="none" class="flow-in" marker-end="url(#arrBlue)"/>
+            <text x="955" y="86" text-anchor="middle" fill="#b6ddf3" font-family="Cascadia Mono, monospace" font-size="13.5" font-weight="600">Yerel USB/IP</text>
+
+            <path d="M 1315 104 L 1475 104" stroke="#b6ddf3" stroke-width="3.5" fill="none" class="flow-in" marker-end="url(#arrBlue)"/>
+            <text x="1395" y="86" text-anchor="middle" fill="#b6ddf3" font-family="Cascadia Mono, monospace" font-size="13.5" font-weight="600">USB Girdi (0x01)</text>
+
+            <!-- Geri Haptik ve Tetik Okları -->
+            <path d="M 1475 202 C 1345 272, 985 272, 855 202" stroke="#ffb547" stroke-width="3.5" fill="none" class="flow-out" marker-end="url(#arrAmber)"/>
+            <text x="1165" y="276" text-anchor="middle" fill="#ffb547" font-family="Cascadia Mono, monospace" font-size="13.5" font-weight="600">Tetik, Işık ve 48 kHz Ses (3-4. Kanallar Haptik)</text>
+
+            <path d="M 545 190 L 245 190" stroke="#ffb547" stroke-width="3.5" fill="none" class="flow-out" marker-end="url(#arrAmber)"/>
+            <text x="395" y="214" text-anchor="middle" fill="#ffb547" font-family="Cascadia Mono, monospace" font-size="13" font-weight="600">0x31 Tetik ve Işık</text>
+            <text x="395" y="233" text-anchor="middle" fill="#ffb547" font-family="Cascadia Mono, monospace" font-size="13" font-weight="600">0x32 Haptik (3 kHz)</text>
+
+            <!-- HidHide Alt Çizgisi (Kutu içinden çizgi geçmez, taşma olmaz) -->
+            <path d="M 135 236 L 135 322 L 560 322" stroke="#ff6270" stroke-width="2" stroke-dasharray="6 6" fill="none"/>
+            <path d="M 1160 322 L 1575 322 L 1575 236" stroke="#ff6270" stroke-width="2" stroke-dasharray="6 6" fill="none" marker-end="url(#arrRed)"/>
+            <rect x="560" y="303" width="600" height="38" rx="9" fill="#231114" stroke="#ff6270" stroke-width="1.3"/>
+            <text x="860" y="327" text-anchor="middle" fill="#ff9aa3" font-family="Cascadia Mono, monospace" font-size="13.5" font-weight="600">HidHide gerçek kumandayı gizlediği için tuşlar çift basmıyor</text>
+
+            <g class="arch-node" data-detail="Eldeki gerçek kumanda Bluetooth'tan tuş, çubuk ve hareket verisini yolluyor; geri dönen tetik, ışık ve 3 kHz'lik haptik paketlerini çalıyor.">
+              <rect x="25" y="64" width="220" height="170" rx="16" fill="#171012" stroke="#b6ddf3" stroke-width="2"/>
+              <text x="135" y="108" text-anchor="middle" fill="#b6ddf3" font-family="Cascadia Mono, monospace" font-size="12.5">ELDEKİ KUMANDA</text>
+              <text x="135" y="144" text-anchor="middle" fill="#f4efe9" font-family="Bahnschrift, sans-serif" font-size="26" font-weight="700">DualSense (BT)</text>
+              <text x="135" y="176" text-anchor="middle" fill="#b2a8a6" font-family="Segoe UI, sans-serif" font-size="14.5">Tuş + Hareket + Mikrofon</text>
+              <text x="135" y="200" text-anchor="middle" fill="#b2a8a6" font-family="Segoe UI, sans-serif" font-size="14.5">Haptik + Tetik + Işık</text>
+            </g>
+
+            <g class="arch-node" data-detail="C# ve .NET 8 ile yazılan çekirdek katman gelen girdiyi USB formatına çevirip yerel USB/IP sunucusuna veriyor; oyunun gönderdiği 48 kHz sesi de 3 kHz Bluetooth haptik raporlarına dönüştürüyor.">
+              <rect x="545" y="50" width="310" height="196" rx="18" fill="#1c1417" stroke="#b6ddf3" stroke-width="2.5"/>
+              <text x="700" y="92" text-anchor="middle" fill="#3fd68a" font-family="Cascadia Mono, monospace" font-size="12.5">C# · .NET 8 · AVALONIA</text>
+              <text x="700" y="130" text-anchor="middle" fill="#f4efe9" font-family="Bahnschrift, sans-serif" font-size="29" font-weight="700">DS5 Untethered</text>
+              <text x="700" y="164" text-anchor="middle" fill="#b2a8a6" font-family="Segoe UI, sans-serif" font-size="15">• Bluetooth Oturumu ve CRC32</text>
+              <text x="700" y="190" text-anchor="middle" fill="#b2a8a6" font-family="Segoe UI, sans-serif" font-size="15">• 48 kHz → 3 kHz Haptik Çevrimi</text>
+              <text x="700" y="216" text-anchor="middle" fill="#b2a8a6" font-family="Segoe UI, sans-serif" font-size="15">• Yerel USB/IP Sunucusu</text>
+            </g>
+
+            <g class="arch-node" data-detail="usbip-win2 sürücüsü sanal aygıtı Windows'a gerçek bir USB kumanda gibi tanıtıyor; ses kartı kısmında da 4 kanallı kumanda ses aygıtı görünüyor.">
+              <rect x="1055" y="64" width="260" height="168" rx="16" fill="#171012" stroke="rgba(244,239,233,0.28)" stroke-width="2"/>
+              <text x="1185" y="108" text-anchor="middle" fill="#b6ddf3" font-family="Cascadia Mono, monospace" font-size="12.5">USBIP-WIN2 SÜRÜCÜSÜ</text>
+              <text x="1185" y="144" text-anchor="middle" fill="#f4efe9" font-family="Bahnschrift, sans-serif" font-size="25" font-weight="700">Sanal Kablolu DS5</text>
+              <text x="1185" y="176" text-anchor="middle" fill="#b2a8a6" font-family="Segoe UI, sans-serif" font-size="14.5">USB HID + 4 Kanallı Ses</text>
+              <text x="1185" y="200" text-anchor="middle" fill="#b2a8a6" font-family="Segoe UI, sans-serif" font-size="14.5">(veya DS4 / Xbox Series)</text>
+            </g>
+
+            <g class="arch-node" data-detail="Oyuna mod ya da yama kurulmuyor; Windows'ta kablolu kumanda gördüğü için kendi haptik ve tetik efektlerini doğrudan yolluyor.">
+              <rect x="1475" y="64" width="200" height="170" rx="16" fill="#171012" stroke="#ffb547" stroke-width="2"/>
+              <text x="1575" y="108" text-anchor="middle" fill="#ffb547" font-family="Cascadia Mono, monospace" font-size="12.5">OYUN</text>
+              <text x="1575" y="146" text-anchor="middle" fill="#f4efe9" font-family="Bahnschrift, sans-serif" font-size="28" font-weight="700">PC Oyunu</text>
+              <text x="1575" y="180" text-anchor="middle" fill="#b2a8a6" font-family="Segoe UI, sans-serif" font-size="14.5">Kablolu kumanda</text>
+              <text x="1575" y="202" text-anchor="middle" fill="#b2a8a6" font-family="Segoe UI, sans-serif" font-size="14.5">takılı sanıyor</text>
+            </g>
+          </svg>
+        </div>
+
+        <div class="grid-3 anim d3">
+          <div class="card" style="padding:20px 24px;">
+            <p id="archDetailText" style="font-size:17.5px;color:var(--paper);">C# ve .NET 8 ile yazılan çekirdek katman gelen girdiyi USB formatına çevirip yerel USB/IP sunucusuna veriyor; oyunun gönderdiği 48 kHz sesi de 3 kHz Bluetooth haptik raporlarına dönüştürüyor.</p>
+          </div>
+          <div class="card" style="padding:20px 24px;">
+            <p style="font-size:17.5px;"><strong style="color:var(--green);font-size:24px;">~750 Hz</strong> · Tek kumanda ve tek adaptörle yaptığım 60 saniyelik testte girdi kayıpsız geçti, ek gecikme yarım milisaniye civarındaydı.</p>
+          </div>
+          <div class="card" style="padding:20px 24px;">
+            <p style="font-size:17.5px;"><strong style="color:var(--powder);font-size:24px;">10,67 ms</strong> · Her <code style="color:var(--powder)">0x32</code> paketinde 32 kare stereo haptik örneği Bluetooth'tan kumandaya gidiyor.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLAYT 4: KESİKLİ ÇİZGİLİ 6 CANLI ANİMASYON ==================== -->
+      <section class="slide" id="featuresScene"
+        data-title="Kumanda Üstünde Çalışan Özellikler">
+        <h2 class="slide-title anim d1" style="margin-bottom:18px;">Kumanda Üstünde <span class="accent">Çalışan Özellikler</span></h2>
+
+        <div class="feat-dashed-board anim d2">
+          <!-- 1. Haptik Geri Bildirim -->
+          <div class="feat-box">
+            <div class="feat-box-head">
+              <h3>Haptik Geri Bildirim</h3>
+              <p>Yağmur damlası ve zemin dokusu gibi ince haptikler düz titreşime düşmeden tutamaçlara geliyor.</p>
+            </div>
+            <div class="feat-viz">
+              <canvas id="cvHaptics" class="feat-cv-full"></canvas>
+            </div>
+          </div>
+
+          <!-- 2. Adaptif Tetikler (72 Kare Blender Dişli Animasyonu) -->
+          <div class="feat-box">
+            <div class="feat-box-head">
+              <h3>Adaptif Tetikler</h3>
+              <p>Gaz, fren ve yay germe direnci L2/R2 tetiklerine kablosuz ulaşıyor.</p>
+            </div>
+            <div class="feat-viz" style="background:#050505;">
+              <canvas id="cvTrigSeq" class="feat-cv-full"></canvas>
+            </div>
+          </div>
+
+          <!-- 3. Xbox Tetik Titreşimi -->
+          <div class="feat-box">
+            <div class="feat-box-head">
+              <h3>Xbox Tetik Titreşimi</h3>
+              <p>87 oyunun tetik titreşimi DS5 tetik motorlarında yeniden üretiliyor.</p>
+            </div>
+            <div class="feat-viz">
+              <div class="xbox-box-inner">
+                <div class="meters">
+                  <div class="meter"><span>GAZ</span><canvas></canvas></div>
+                  <div class="meter"><span>FREN</span><canvas></canvas></div>
+                  <div class="meter"><span>ABS</span><canvas></canvas></div>
+                  <div class="meter"><span>PATİNAJ</span><canvas></canvas></div>
+                </div>
+                <div class="feels">
+                  <button type="button" class="feel-chip active" data-feel="0">Xbox Gibi</button>
+                  <button type="button" class="feel-chip" data-feel="1">Yumuşak</button>
+                  <button type="button" class="feel-chip" data-feel="2">Keskin</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. Işık Çubuğu -->
+          <div class="feat-box">
+            <div class="feat-box-head">
+              <h3>Işık Çubuğu</h3>
+              <p>Oyunun gönderdiği renk ya da seçtiğin sabit renk kumandada yanıyor.</p>
+            </div>
+            <div class="feat-viz">
+              <canvas id="cvLight" class="feat-cv-full"></canvas>
+              <div class="light-swatches-bar">
+                <button type="button" class="l-dot active" style="background:#2F6BFF" aria-label="Mavi"></button>
+                <button type="button" class="l-dot" style="background:#FF3B3B" aria-label="Kırmızı"></button>
+                <button type="button" class="l-dot" style="background:#2FD27A" aria-label="Yeşil"></button>
+                <button type="button" class="l-dot" style="background:#9B5CFF" aria-label="Mor"></button>
+                <button type="button" class="l-dot" style="background:#FF8A2F" aria-label="Turuncu"></button>
+                <button type="button" class="l-dot" style="background:#F2F2F2" aria-label="Beyaz"></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5. Hoparlör ve Mikrofon -->
+          <div class="feat-box">
+            <div class="feat-box-head">
+              <h3>Hoparlör ve Mikrofon</h3>
+              <p>Dahili hoparlör, mikrofon ve sessize alma tuşu Bluetooth'ta çalışıyor.</p>
+            </div>
+            <div class="feat-viz">
+              <canvas id="cvAudio" class="feat-cv-full"></canvas>
+            </div>
+          </div>
+
+          <!-- 6. Dokunmatik Yüzey -->
+          <div class="feat-box">
+            <div class="feat-box-head">
+              <h3>Dokunmatik Yüzey</h3>
+              <p>Tek ve çift parmak dokunuşlarla imleç hareketi, sol ve sağ tık çalışıyor.</p>
+            </div>
+            <div class="feat-viz">
+              <canvas id="cvTouchpad" class="feat-cv-full"></canvas>
+            </div>
+          </div>
+
+          <!-- 7. Kulaklık Girişi -->
+          <div class="feat-box">
+            <div class="feat-box-head">
+              <h3>Kulaklık Girişi</h3>
+              <p>Alt jak girişine takılan kulaklık ve mikrofon sistemde otomatik tanınıyor.</p>
+            </div>
+            <div class="feat-viz">
+              <canvas id="cvJack" class="feat-cv-full"></canvas>
+            </div>
+          </div>
+
+          <!-- 8. Sesi Titreşime Çevir -->
+          <div class="feat-box">
+            <div class="feat-box-head">
+              <h3>Sesi Titreşime Çevir</h3>
+              <p>Desteği olmayan oyunlarda oyun sesinden gerçek zamanlı haptik üretiyor.</p>
+            </div>
+            <div class="feat-viz">
+              <canvas id="cvSound" class="feat-cv-full"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLAYT 5: FARE MODU CANLI DEMOSU ==================== -->
+      <section class="slide" id="mouseScene"
+        data-title="Fare Modu: Kumandayı Bırakmadan Ayar">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px;" class="anim d1">
+          <h2 class="slide-title" style="margin-bottom:0;">Fare Modu: <span class="accent">Kumandayı Bırakmadan Ayar</span></h2>
+          <span style="font:600 14px/1 var(--mono);color:var(--mute);">ø tuşuna kısa basınca açılıyor, Oyuna Dön'le kapanıyor</span>
+        </div>
+
+        <div class="m-stage anim d2">
+          <svg class="m-link" aria-hidden="true"><path d=""/></svg>
+          <div class="m-tv">
+            <div class="tv tv-frame">
+              <div class="tv-screen" aria-hidden="true"><canvas class="tv-road" width="800" height="600"></canvas></div>
+              <div class="tv-art" data-tv-art aria-hidden="true"></div>
+              <div class="tv-over">
+                <i class="tv-ring" aria-hidden="true"></i>
+                <svg class="tv-cur" aria-hidden="true" viewBox="0 0 24 32"><path d="M2 2v24l7-6 5 10 5-2.5-5-10h9z"/></svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="m-ctrl">
+            <div class="pad m-pad" aria-hidden="true"></div>
+            <div class="m-inset-host"></div>
+          </div>
+        </div>
+
+        <div class="m-bottom-bar anim d3">
+          <div class="m-bar-top">
+            <ol class="m-row">
+              <li><button type="button" class="on">01 Oyun Açık</button></li>
+              <li><button type="button">02 ø’ye Kısa Bas</button></li>
+              <li><button type="button">03 İmleç</button></li>
+              <li><button type="button">04 Tıklama</button></li>
+              <li><button type="button">05 Profil</button></li>
+              <li><button type="button">06 Oyuna Dön</button></li>
+              <li><button type="button">07 Kısayol</button></li>
+            </ol>
+            <button type="button" class="osd-btn m-play">Duraklat</button>
+          </div>
+          <p id="mouseStepText" style="margin:0;font-size:18px;color:var(--paper);">
+            Oyun açıkken koltukta oynuyorsun; ayar değiştirmek için klavye ve fareye kalkmaya gerek yok.
+          </p>
+        </div>
+      </section>
+
+      <!-- ==================== SLAYT 6: YAPAY ZEKÂ SÜRECİ NASIL KOLAYLAŞTIRDI ==================== -->
+      <section class="slide"
+        data-title="Yapay Zekâ Süreci Nasıl Kolaylaştırdı?">
+        <h2 class="slide-title anim d1">Yapay Zekâ Süreci <span class="accent">Nasıl Kolaylaştırdı?</span></h2>
+        <p class="slide-lead anim d1">Tek kişiyle 20 günde (9–29 Kasım, 662 commit, 14 sürüm) yalnız kodu değil; mühendislik, tasarım ve tanıtım ayaklarını bir arada çıkardık.</p>
+
+        <div class="timeline-bar anim d2">
+          <div class="tl-step">
+            <div class="tl-date">9 – 10 KASIM</div>
+            <div class="tl-ver">v0.1.0 Preview</div>
+            <div class="tl-txt">Bluetooth oturumu, USB/IP sanal kumanda ve ilk donanım ölçümü</div>
+          </div>
+          <div class="tl-step">
+            <div class="tl-date">12 – 16 KASIM</div>
+            <div class="tl-ver">v0.1.5 → v0.1.8</div>
+            <div class="tl-txt">Oyun listesi, Fare Modu, Sesi Titreşime Çevir ve otomatik güncelleme</div>
+          </div>
+          <div class="tl-step">
+            <div class="tl-date">18 KASIM</div>
+            <div class="tl-ver">v0.2.0</div>
+            <div class="tl-txt">Xbox Series kimliği, 87 oyunda Xbox tetik titreşimi ve isimli profiller</div>
+          </div>
+          <div class="tl-step">
+            <div class="tl-date">23 – 26 KASIM</div>
+            <div class="tl-ver">v0.2.1 → v0.2.4</div>
+            <div class="tl-txt">Tam kablolu mod, özel tetik efektleri ve tarayıcıda çeviri sitesi</div>
+          </div>
+          <div class="tl-step">
+            <div class="tl-date">29 KASIM</div>
+            <div class="tl-ver">v0.2.5</div>
+            <div class="tl-txt">Çeviri sitesinden gelen ilk gönüllü Rusça dil desteği yayında</div>
+          </div>
+        </div>
+
+        <div class="grid-3 anim d3">
+          <div class="card highlight">
+            <h3 style="display:flex;align-items:center;gap:10px;"><img src="assets/logos/claude-icon.svg" alt="" style="width:26px;height:26px;">1 · Mühendislik</h3>
+            <ul class="clean-list">
+              <li>Claude ajanları ortak <code style="color:var(--powder)">CLAUDE.md</code> kurallarıyla ayrı <code style="color:var(--powder)">worktree</code> dallarında aynı anda çalıştı.</li>
+              <li>72 bin satır C# kodunun yanına 2.747 otomatik test kuruldu; arayüzdeki yazı taşmaları bile bellekte yakalandı.</li>
+              <li>Mimari kararlar ve gerçek kumandadaki gecikme/haptik ölçümleri hep insanda kaldı.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3>2 · Tasarım ve Görsel Üretim</h3>
+            <ul class="clean-list">
+              <li>Telif haklarından dolayı elimizdeki kumanda 3B tarandı; yapay zekâ yardımıyla Blender'da modellenip kendi tasarımımız üretildi.</li>
+              <li>Sitenin tasarım dili belirlendikten sonra Blender animasyonları ve kumanda demoları yapay zekâ desteğiyle hazırlandı.</li>
+              <li>16 saniyelik yatay ve dikey tanıtım videoları kurgu programı açmadan React (<code style="color:var(--powder)">Remotion</code>) ile üretildi.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3>3 · Tanıtım ve Topluluk</h3>
+            <ul class="clean-list">
+              <li>Gönüllüler JSON dosyasıyla uğraşmasın diye tarayıcıda gerçek ekranlar üstünden çalışan çeviri stüdyosu kuruldu.</li>
+              <li>Haber siteleri ve içerik üreticileri için kapaklar, açıklamalı ekranlar ve PDF rehber içeren Medya Kiti hazırlandı.</li>
+              <li>Her topluluğun kuralına ve diline göre uyarlanan paylaşımlarla 42 Reddit topluluğuna ve teknoloji basınına ulaşıldı.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLAYT 7: TASARIM 1 · 3B TARAMA VE BLENDER ==================== -->
+      <section class="slide"
+        data-title="Kumandayı 3B Tarayıp Kendi Tasarımımızı Modelledik">
+        <h2 class="slide-title anim d1" style="margin-bottom:24px;">Kumandayı 3B Tarayıp <span class="accent">Kendi Tasarımımızı Modelledik</span></h2>
+
+        <div class="grid-2-wide anim d2">
+          <div class="shot-frame">
+            <img src="../../assets/img/stage.webp" alt="3B tarama ve Blender ile üretilen özgün kumanda tasarımı">
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:16px;">
+            <div class="card highlight">
+              <h3>Telif Hakları Yüzünden 3B Tarama</h3>
+              <p>Hazır Sony fotoğrafı, logosu ya da stok 3B model kullanmamak için elimizdeki DualSense'i 3B olarak taradık ve kendi özgün tasarımımızı (<code style="color:var(--powder)">ø</code> simgesiyle) çıkardık.</p>
+            </div>
+            <div class="card">
+              <h3>Yapay Zekâ Yardımıyla Blender Modelleme</h3>
+              <p>Taranan ölçüler üstünden yapay zekâ yardımıyla Python betikleri yazarak Blender'da pürüzsüz yüzeyleri ve uygulamadaki canlı ışık katmanıyla birebir örtüşen modeli ürettik.</p>
+            </div>
+            <div class="card">
+              <h3>Kablo Hareketi Fizik Simülasyonu</h3>
+              <p>Kapaktaki kablonun kumandadan çözülüp çıkma sahnesi de elle kare kare animasyon yapılmadan Blender içinde <code style="color:var(--powder)">cable_sim.py</code> ile hesaplandı.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLAYT 8: TASARIM 2 · BLENDER, WEB VE REMOTION ==================== -->
+      <section class="slide"
+        data-title="Tasarım Dili, Blender Animasyonları ve Tanıtım Videoları">
+        <h2 class="slide-title anim d1">Tasarım Dili, <span class="accent">Blender Animasyonları ve Tanıtım Videoları</span></h2>
+        <p class="slide-lead anim d1">Sitenin görsel tasarım dili oluşturulduktan sonra 3B Blender sahneleri, web animasyonları ve tanıtım videoları yapay zekâ desteğiyle üretildi.</p>
+
+        <div class="grid-2-right anim d2">
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            <div class="card highlight" style="padding:20px 24px;">
+              <h3 style="font-size:23px;">Tasarım Dili ve Blender Sahneleri</h3>
+              <p style="font-size:17.5px;">Renk paleti, ışık kurgusu ve sahne dili belirlendikten sonra açılıştaki kablo animasyonu ve katman maskeleri Blender ile Python üzerinden yapay zekâ desteğiyle alındı.</p>
+            </div>
+            <div class="card" style="padding:20px 24px;">
+              <h3 style="font-size:23px;">Etkileşimli Web Sahnesi (ds5untethered.com)</h3>
+              <p style="font-size:17.5px;">Kumanda üstündeki canlı parlamalar ve TV üstündeki Fare Modu demosu hazır kütüphane kurmadan JavaScript ve CSS ile üretildi.</p>
+            </div>
+            <div class="card" style="padding:20px 24px;">
+              <h3 style="font-size:23px;">Remotion ile Koddan Tanıtım Videoları</h3>
+              <p style="font-size:17.5px;">Aynı tasarım dili korunarak 16 saniyelik Türkçe ve İngilizce, yatay (<code style="color:var(--powder)">16:9</code>) ve dikey (<code style="color:var(--powder)">9:16</code>) videolar React bileşenleriyle render edildi.</p>
+            </div>
+          </div>
+
+          <div>
+            <div class="shot-frame">
+              <video id="promoVideo" src="assets/tanitim-tr.mp4" controls preload="metadata"></video>
+            </div>
+            <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;">
+              <span style="font:600 13.5px/1 var(--mono);color:var(--mute);">tanitim-16sn-yatay.mp4 · Türkçe Medya Kiti Videosu</span>
+              <button type="button" class="osd-btn" id="playPromoBtn">Oynat / Duraklat</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLAYT 9: TANITIM 1 · ÇEVİRİ STÜDYOSU ==================== -->
+      <section class="slide"
+        data-title="Tarayıcıda Gerçek Ekranlar Üstünden Çeviri">
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:24px;" class="anim d1">
+          <h2 class="slide-title" style="margin-bottom:0;">Tarayıcıda <span class="accent">Gerçek Ekranlar Üstünden Çeviri</span></h2>
+          <div class="seg-tabs" id="translateTabs">
+            <button type="button" class="seg-btn active" data-tshot="assets/translate-editor.webp">Çeviri Ekranı</button>
+            <button type="button" class="seg-btn" data-tshot="assets/translate-ui.webp">Dil Listesi</button>
+          </div>
+        </div>
+
+        <div class="grid-2-wide anim d2">
+          <div class="shot-frame">
+            <img id="translateShot" src="assets/translate-editor.webp" alt="ds5untethered.com/translate görsel çeviri arayüzü">
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            <div class="card highlight" style="padding:20px 24px;">
+              <h3 style="font-size:23px;">Ekrandaki Yerini Görerek Çeviri</h3>
+              <p style="font-size:17.5px;">Çevirmen kod ya da JSON dosyasıyla uğraşmıyor; <code style="color:var(--powder)">ds5untethered.com/translate</code> sayfasında metnin hangi ekranda ve hangi düğmede durduğunu görerek doğrudan çeviriyor.</p>
+            </div>
+
+            <div class="card" style="padding:20px 24px;">
+              <h3 style="font-size:23px;">Anında Doğrulama ve Otomatik PR</h3>
+              <p style="font-size:17.5px;">Yazarken <code style="color:var(--powder)">{count}</code> gibi değişkenler ve uzunluk sınırı denetleniyor. Gönderildiğinde bot kontrolleri yapıp PR'ı doğrudan çevirmenin kendi GitHub adıyla açıyor.</p>
+            </div>
+
+            <div class="card" style="padding:20px 24px;border-color:rgba(63,214,138,0.4);">
+              <h3 style="font-size:23px;color:var(--green);margin-bottom:10px;">Dil Tamamlanma Oranları (1.145 Metin)</h3>
+              <div class="lang-bars">
+                <div class="lang-row">
+                  <div class="lang-top"><strong>Türkçe ve İngilizce</strong><span>%100 (1.145 / 1.145)</span></div>
+                  <div class="lang-track"><div class="lang-fill" style="width:100%;background:var(--green);"></div></div>
+                </div>
+                <div class="lang-row">
+                  <div class="lang-top"><strong>Rusça (@cat5e-inv)</strong><span>%99,6 (1.141 / 1.145 · Yayında)</span></div>
+                  <div class="lang-track"><div class="lang-fill" style="width:99.6%;background:var(--powder);"></div></div>
+                </div>
+                <div class="lang-row">
+                  <div class="lang-top"><strong>Japonca (@umaidango)</strong><span>%2,6 (30 / 1.145 · Başladı)</span></div>
+                  <div class="lang-track"><div class="lang-fill" style="width:6%;background:var(--amber);"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLAYT 10: BASIN, TOPLULUK VE RAKAMLAR ==================== -->
+      <section class="slide"
+        data-title="Topluluk Erişimi, İndirmeler ve Basında Çıkan Haberler">
+        <h2 class="slide-title anim d1" style="margin-bottom:18px;">Topluluk Erişimi, <span class="accent">İndirmeler ve Basında Çıkan Haberler</span></h2>
+
+        <div class="stat-row-5 anim d2" style="margin-bottom:20px;">
+          <div class="stat-box">
+            <div class="stat-num">~141.700</div>
+            <div class="stat-label">Reddit Görüntülenmesi</div>
+            <div class="stat-sub">41 Gönderi · 182 Yorum · 287 Puan</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" style="color:var(--green);">851</div>
+            <div class="stat-label">GitHub Sürüm İndirmesi</div>
+            <div class="stat-sub">547 Kurulum · 181 Zip · 121 Güncelleme</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num">1.598</div>
+            <div class="stat-label">GitHub Görüntülenmesi</div>
+            <div class="stat-sub">552 Tekil Ziyaretçi · 75 Yıldız</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" style="color:var(--amber);">%99,6</div>
+            <div class="stat-label">İlk Gönüllü Çeviri (Rusça)</div>
+            <div class="stat-sub">TR %100 · RU %99,6 · JA %2,6</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num">76.000</div>
+            <div class="stat-label">En Büyük İki Gönderi</div>
+            <div class="stat-sub">r/pcmasterrace + r/DualSense</div>
+          </div>
+        </div>
+
+        <div class="grid-2 anim d3">
+          <div class="press-list">
+            <div class="press-card">
+              <div class="press-logo-box">
+                <img src="assets/logos/clean-shiftdelete.png" alt="ShiftDelete.Net">
+              </div>
+              <div>
+                <div class="press-quote">"DualSense Haptiği Bilgisayarda Kablosuz Çalıştı"</div>
+                <div class="press-meta">ShiftDelete.Net · 18 Kasım</div>
+              </div>
+            </div>
+
+            <div class="press-card">
+              <div class="press-logo-box">
+                <img src="assets/logos/clean-techolay.png" alt="Techolay">
+              </div>
+              <div>
+                <div class="press-quote">"DualSense’in Haptik ve Adaptif Tetik Özelliklerini PC’ye Kablosuz Taşıyor"</div>
+                <div class="press-meta">Techolay · 19 Kasım</div>
+              </div>
+            </div>
+
+            <div class="press-card">
+              <div class="press-logo-box">
+                <img src="assets/logos/clean-konsolkosesi.png" alt="Konsol Köşesi">
+              </div>
+              <div>
+                <div class="press-quote">"Yerli Geliştiriciden DS5 Untethered: PC’de Bluetooth ile Kullanılabiliyor"</div>
+                <div class="press-meta">Konsol Köşesi · 19 Kasım</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card highlight" style="justify-content:space-between;padding:22px 26px;">
+            <div>
+              <div class="community-head-logos">
+                <img src="assets/logos/clean-reddit.png" alt="Reddit">
+                <img src="assets/logos/clean-technopat.png" alt="Technopat">
+              </div>
+
+              <h3 style="font-size:24px;margin-bottom:8px;">42 Toplulukta Kurallara ve Yerel Dile Göre Paylaşım</h3>
+              <p style="font-size:17px;margin-bottom:14px;">
+                Moderatör izinleri ve topluluk kuralları tek tek takip edildi. En çok görüntülenme getiren topluluklar:
+              </p>
+
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <span class="pill">r/pcmasterrace · 51.000</span>
+                <span class="pill">r/DualSense · 25.000</span>
+                <span class="pill">r/Controller · 7.700</span>
+                <span class="pill">r/China_irl · 6.700</span>
+                <span class="pill">r/veYakinEvren · 6.100</span>
+                <span class="pill">Technopat Sosyal</span>
+                <span class="pill">r/CodingTR</span>
+                <span class="pill">r/PlaystationDE</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLAYT 11: KAPANIŞ & QR ==================== -->
+      <section class="slide"
+        data-title="Denemek ya da Koduna Bakmak İsterseniz">
+        <div style="display:flex;align-items:center;gap:28px;margin-bottom:32px;" class="anim d1">
+          <img src="../../assets/brand/logo.png" alt="DS5 Untethered" style="width:170px;border-radius:14px;">
+          <div>
+            <h2 class="slide-title" style="margin-bottom:10px;">Denemek ya da <span class="accent">Koduna Bakmak İsterseniz</span></h2>
+            <p style="margin:0;font-size:22px;color:var(--mute);">Ömer Dursun · <code style="color:var(--powder)">Midzer00</code> · Ücretsiz ve Açık Kaynak (GPL-3.0)</p>
+          </div>
+        </div>
+
+        <div class="qr-grid anim d2" style="margin-bottom:28px;">
+          <div class="qr-card">
+            <img src="assets/qr-site.svg" alt="ds5untethered.com/tr QR kodu">
+            <div class="qr-info">
+              <h3>Web Sitesi</h3>
+              <div class="url">ds5untethered.com/tr</div>
+              <p>Kumanda sahnesi, kurulum adımları ve son sürüm indirme bağlantısı.</p>
+            </div>
+          </div>
+
+          <div class="qr-card">
+            <img src="assets/qr-github.svg" alt="GitHub QR kodu">
+            <div class="qr-info">
+              <h3>GitHub Deposu</h3>
+              <div class="url">github.com/Midzer00/ds5-untethered</div>
+              <p>C# / .NET 8 kodu, sürümler, tartışmalar ve yıldız desteği.</p>
+            </div>
+          </div>
+
+          <div class="qr-card">
+            <img src="assets/qr-translate.svg" alt="Çeviri sayfası QR kodu">
+            <div class="qr-info">
+              <h3>Çeviri Sayfası</h3>
+              <div class="url">ds5untethered.com/translate</div>
+              <p>Tarayıcıda uygulama ekranları üstünden çeviri ve tek tıkla PR.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card anim d3" style="padding:18px 26px;background:rgba(20,12,14,0.7);">
+          <p style="font-size:15.5px;color:var(--dim);margin:0;">
+            DS5 Untethered resmi bir uygulama değildir, Sony Interactive Entertainment ile bağlantısı yoktur. Kumanda çizimleri ve protokol kodu kamuya açık bilgilere ve kendi ölçümlerimize dayanır.
+          </p>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Slayt Izgara Görünümü -->
+    <div class="overview-modal" id="overviewModal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2 class="slide-title" style="font-size:38px;margin:0;">Tüm Slaytlar (11 Slayt)</h2>
+        <button type="button" class="osd-btn" id="closeOverviewBtn">Kapat [ESC / G]</button>
+      </div>
+      <div class="overview-grid" id="overviewGrid"></div>
+    </div>
+
+    <!-- İlerleme Çubuğu -->
+    <div class="progress-track" aria-hidden="true">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+
+    <!-- Alt Bar -->
+    <footer class="osd-bar">
+      <div>DS5 UNTETHERED · DS5UNTETHERED.COM/TR</div>
+      <div class="osd-controls">
+        <button type="button" class="osd-btn" id="btnOverview" title="Slayt Izgarası (G)">Izgara [G]</button>
+        <button type="button" class="osd-btn" id="btnFullscreen" title="Tam Ekran (F)">Tam Ekran [F]</button>
+        <button type="button" class="osd-btn" id="prevBtn" title="Önceki Slayt (Sol Ok)">← Önceki</button>
+        <span id="slideCounter" style="min-width:70px;text-align:center;color:var(--paper);font-variant-numeric:tabular-nums;">01 / 11</span>
+        <button type="button" class="osd-btn" id="nextBtn" title="Sonraki Slayt (Sağ Ok / Boşluk)">Sonraki →</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<script src="deck.js"></script>
+<script src="demos.js"></script>
+</body>
+</html>
