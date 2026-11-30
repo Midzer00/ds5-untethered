@@ -28,13 +28,26 @@
   }
 
   function fitStage() {
-    const vw = document.documentElement.clientWidth || window.innerWidth;
-    const vh = document.documentElement.clientHeight || window.innerHeight;
+    const vv = window.visualViewport;
+    const vw = (vv ? vv.width : window.innerWidth) || document.documentElement.clientWidth || 1920;
+    const vh = (vv ? vv.height : window.innerHeight) || document.documentElement.clientHeight || 1080;
     document.body.classList.toggle('is-fullscreen', !!document.fullscreenElement);
-    const scale = Math.min(vw / 1920, vh / 1080);
-    stage.style.transform = `translate(-50%, -50%) scale(${Math.max(0.15, scale)})`;
+
+    // Tüm ekran oranlarına (16:9, MacBook 16:10, geniş tarayıcı, 4:3) sıfır boşlukla adapte ol:
+    // Temel ölçek en az 1920x1080 sanal alan garantiler, fazladan genişlik/yükseklik esnek yayılır.
+    const scale = Math.max(0.15, Math.min(vw / 1920, vh / 1080));
+    const stageW = Math.ceil(vw / scale);
+    const stageH = Math.ceil(vh / scale);
+
+    stage.style.width = `${stageW}px`;
+    stage.style.height = `${stageH}px`;
+    stage.style.left = '0px';
+    stage.style.top = '0px';
+    stage.style.transformOrigin = '0 0';
+    stage.style.transform = `scale(${scale})`;
   }
   window.addEventListener('resize', fitStage);
+  window.visualViewport?.addEventListener('resize', fitStage);
   document.addEventListener('fullscreenchange', fitStage);
   fitStage();
 
