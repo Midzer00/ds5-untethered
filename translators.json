@@ -1,0 +1,29 @@
+{
+  "generated": "2026-12-02T10:52:01Z",
+  "languages": {
+    "ja": [
+      {
+        "login": "umaidango",
+        "commits": 1,
+        "first": "2026-11-29",
+        "last": "2026-11-29"
+      }
+    ],
+    "ru": [
+      {
+        "login": "cat5e-inv",
+        "commits": 1,
+        "first": "2026-11-28",
+        "last": "2026-11-28"
+      }
+    ],
+    "zh-Hans": [
+      {
+        "login": "chongchonghaoman",
+        "commits": 1,
+        "first": "2026-12-02",
+        "last": "2026-12-02"
+      }
+    ]
+  }
+}
