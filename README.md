@@ -7,6 +7,7 @@
 </p>
 
 <h1 align="center">DS5 Untethered</h1>
+<p align="center"><strong><a href="https://ds5untethered.com/">Official site and Windows download</a> · <a href="https://ds5untethered.com/tr/" lang="tr">Resmî site ve Windows için indirme</a></strong></p>
 
 <p align="center"><strong>DualSense haptics and adaptive triggers over Bluetooth on Windows.</strong><br>Play supported games with their own controller effects, using your PC's Bluetooth.<br>Free and open source.</p>
 
@@ -45,7 +46,7 @@ Want to help translate the Windows app? See the [translation guide](docs/TRANSLA
 4. Open DS5 Untethered and follow its Setup page: it checks the drivers, guides pairing and tests the Bluetooth adapter.
 5. Start a game. It sees a wired DualSense, and its haptics and trigger effects reach the controller over Bluetooth.
 
-Questions? Ask in [Discussions](https://github.com/Midzer00/ds5-untethered/discussions). Website: [ds5untethered.com](https://ds5untethered.com/).
+Questions? Ask in [Discussions](https://github.com/Midzer00/ds5-untethered/discussions). See the [step-by-step Windows setup guide](https://ds5untethered.com/setup/).
 
 ### The problem
 
@@ -278,7 +279,7 @@ Windows uygulamasının çevirisine katkıda bulunmak için [çeviri rehberine](
    Bluetooth adaptörünü test eder.
 5. Oyunu başlatın. Oyun kumandayı kablolu bir DualSense olarak tanır, haptik ve tetik efektleri de Bluetooth'tan kumandaya ulaşır.
 
-Sorularınız için [Discussions](https://github.com/Midzer00/ds5-untethered/discussions) bölümüne yazın. Web sitesi: [ds5untethered.com/tr](https://ds5untethered.com/tr/).
+Sorularınız için [Discussions](https://github.com/Midzer00/ds5-untethered/discussions) bölümüne yazın. [Adım adım Windows kurulum rehberine](https://ds5untethered.com/tr/kurulum/) de bakabilirsiniz.
 
 ### Neden böyle bir uygulama gerekiyor?
 
