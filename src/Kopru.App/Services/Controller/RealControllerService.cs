@@ -116,11 +116,11 @@ public sealed partial class RealControllerService : IControllerService, IMicLeve
 		};
 		if (timers)
 		{
-			presenceTimer = new Timer(_ => RefreshPresence(), null, TimeSpan.Zero, ControllerScanInterval);
+			presenceTimer = new Timer(_ => PresenceTimerTick(), null, TimeSpan.Zero, ControllerScanInterval);
 			// Runs only while the virtual controller is on (SetMeter).
 			meterTimer = new Timer(_ => MeterTick(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 			gameTimer = new Timer(_ => GameTick(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
-			healthTimer = new Timer(_ => RequestHealthRefresh(full: false), null, TimeSpan.Zero, HealthInterval);
+			healthTimer = new Timer(_ => HealthTimerTick(), null, TimeSpan.Zero, HealthInterval);
 		}
 		Localizer.LanguageChanged += OnLanguageChanged;
 	}
@@ -542,6 +542,46 @@ public sealed partial class RealControllerService : IControllerService, IMicLeve
 			StopDsx("app exit");
 			Localizer.LanguageChanged -= OnLanguageChanged;
 		}
+	}
+
+	private const int GameActivePresenceDivider = 2;
+	private const int GameActiveHealthDivider = 6;
+	private int presenceSkip, healthSkip;
+
+	// While running a game in the foreground with our window in the background, cut back SetupAPI HID enumerations and
+	// Bluetooth radio/device scans so background polling does not compete with audio or Bluetooth transfers.
+	private bool ShouldThrottlePeriodicScan() =>
+		IsGameConnected && Games.IsGameInFront && IsAppInFront?.Invoke() != true;
+
+	internal void PresenceTimerTick()
+	{
+		if (ShouldRunPeriodicTick(ref presenceSkip, GameActivePresenceDivider))
+		{
+			RefreshPresence();
+		}
+	}
+
+	internal void HealthTimerTick()
+	{
+		if (ShouldRunPeriodicTick(ref healthSkip, GameActiveHealthDivider))
+		{
+			RequestHealthRefresh(full: false);
+		}
+	}
+
+	private bool ShouldRunPeriodicTick(ref int skipCounter, int divider)
+	{
+		if (!ShouldThrottlePeriodicScan())
+		{
+			Interlocked.Exchange(ref skipCounter, 0);
+			return true;
+		}
+		if (Interlocked.Increment(ref skipCounter) < divider)
+		{
+			return false;
+		}
+		Interlocked.Exchange(ref skipCounter, 0);
+		return true;
 	}
 
 	// Looks for a paired controller while the bridge does not hold one (listing only; nothing is opened).

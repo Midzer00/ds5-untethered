@@ -188,6 +188,10 @@ public sealed partial class ControllerBridge : IDisposable
 
 	private bool resendNext;
 
+	private readonly byte[] lastSentBlock = new byte[OutputBlock.Size];
+
+	private bool hasSentBlock;
+
 	private byte leftMotor, rightMotor;
 
 	private readonly RumbleSynth synth = new();
@@ -581,16 +585,21 @@ public sealed partial class ControllerBridge : IDisposable
 		byte[] sent;
 		bool triggersStarted = false;
 		bool firstEffect = false;
+		bool forceFilteredSend = false;
 		lock (lastBlock)
 		{
 			CountGameMuteLed(block);
 			// Games resend the same state every frame (repeats still go out for a few reports after a mute LED change).
-			if (hasBlock && !resendNext && !takesLight && muteLedResends == 0 && block.SequenceEqual(lastBlock))
+			bool forceRaw = resendNext || takesLight || muteLedResends > 0;
+			if (hasBlock && !forceRaw && block.SequenceEqual(lastBlock))
 			{
 				sent = [];
 			}
 			else
 			{
+				bool hadResend = resendNext;
+				bool hadMuteLedResends = muteLedResends > 0;
+				forceFilteredSend = hadResend || hadMuteLedResends || (takesLight && LightFromGame);
 				resendNext = false;
 				if (muteLedResends > 0)
 				{
@@ -659,11 +668,35 @@ public sealed partial class ControllerBridge : IDisposable
 			sent[OutputBlock.Flag1] &= unchecked((byte)~(OutputBlock.LightbarControl | OutputBlock.PlayerLedControl | OutputBlock.MuteLedControl
 				| OutputBlock.ReleaseLeds));
 			sent[OutputBlock.Flag2] &= unchecked((byte)~(OutputBlock.LightbarSetupControl | OutputBlock.LedBrightnessControl));
+			sent[OutputBlock.MuteLed] = 0;
+			sent[OutputBlock.LightbarSetup] = 0;
+			sent[OutputBlock.LedBrightness] = 0;
+			sent[OutputBlock.PlayerLeds] = 0;
+			sent[OutputBlock.Red] = sent[OutputBlock.Red + 1] = sent[OutputBlock.Red + 2] = 0;
 		}
 		sent[OutputBlock.Flag0] &= unchecked((byte)~(OutputBlock.CompatibleVibration | OutputBlock.HapticsSelect));
 		sent[OutputBlock.MotorLeft] = sent[OutputBlock.MotorRight] = 0;
 		sent[OutputBlock.Flag2] &= unchecked((byte)~OutputBlock.ImprovedRumble);
 		bool setupPassed = FilterLightbarSetup(sent);
+		// Skip writing when the stripped report is byte-for-byte identical to the last one sent (e.g. rumble-only or
+		// suppressed light animations): rumble haptics and trigger tracking above already consumed this report.
+		lock (lastBlock)
+		{
+			if (!forceFilteredSend && !setupPassed && hasSentBlock && sent.AsSpan().SequenceEqual(lastSentBlock))
+			{
+				sent = [];
+			}
+			else
+			{
+				sent.CopyTo(lastSentBlock, 0);
+				hasSentBlock = true;
+			}
+		}
+		if (sent.Length == 0)
+		{
+			FlushGameLightLog();
+			return;
+		}
 		int carried = NoAppMuteLed;
 		byte outFlag1 = 0;
 		session.UpdateOutput(b =>
