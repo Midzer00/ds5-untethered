@@ -23,6 +23,7 @@ public class IdleCostAppTests
 	private sealed class CountingFinder : IControllerFinder, IControllerSource
 	{
 		public List<HidDevice> Devices { get; } = [];
+		public IHidLink? NextLink { get; set; }
 		public int Calls { get; private set; }
 
 		public IReadOnlyList<HidDevice> Find()
@@ -31,7 +32,12 @@ public class IdleCostAppTests
 			return [.. Devices];
 		}
 
-		public IHidLink? TryOpen() => null;
+		public IHidLink? TryOpen()
+		{
+			IHidLink? link = NextLink;
+			NextLink = null;
+			return link;
+		}
 	}
 
 	private static RealControllerService Service(CountingFinder finder, HealthProbe? probe = null) =>
@@ -645,5 +651,58 @@ public class IdleCostAppTests
 		vm.Settings.SaveNow();
 		Assert.Equal(saves + 2, store.Saves);
 		Assert.Equal(40, store.Saved!.KnownControllers![0].LastBattery);
+	}
+
+	[Fact]
+	public async Task ActiveGame_ThrottlesPeriodicPresenceAndHealthTicks_WhileAppStaysInBackground()
+	{
+		CountingFinder finder = new();
+		using TestLink link = new();
+		finder.NextLink = link;
+		finder.Devices.Add(new HidDevice(TestLink.BtPath, 0x054C, HidDevice.DualSenseProductId, 78, 547, 64));
+		FakeGameWatcher watcher = new("Cyberpunk2077.exe");
+		Kopru.Core.Games.GameModeController games = new(FakeControllerService.SampleCatalog, watcher, null);
+		BridgeHost host = new(finder, new TestIdentity(true), new TestAttacher())
+		{
+			PollInterval = TimeSpan.FromMilliseconds(10),
+			MonitorInterval = TimeSpan.FromMilliseconds(10),
+			NoInputTimeout = Timeout.InfiniteTimeSpan
+		};
+		bool appInFront = false;
+		using RealControllerService service = new(host, new TestHiding(), finder, a => a(), _ => null, timers: false, games: games)
+		{
+			IsAppInFront = () => appInFront
+		};
+
+		await service.StartBridgeAsync();
+		Assert.True(SpinWait.SpinUntil(() => service.IsGameConnected, 3000));
+		games.Tick();
+		Assert.True(games.IsGameInFront);
+		// Let StartBridgeAsync's health refresh finish before counting periodic ticks.
+		await service.RefreshHealthAsync();
+
+		int beforePresence = finder.Calls;
+		service.PresenceTimerTick();
+		Assert.Equal(beforePresence, finder.Calls);
+		service.PresenceTimerTick();
+		Assert.Equal(beforePresence + 1, finder.Calls);
+
+		int beforeHealth = finder.Calls;
+		for (int i = 0; i < 5; i++)
+		{
+			service.HealthTimerTick();
+		}
+		await Task.Delay(50);
+		Assert.Equal(beforeHealth, finder.Calls);
+		service.HealthTimerTick();
+		Assert.True(SpinWait.SpinUntil(() => finder.Calls >= beforeHealth + 1, 3000));
+
+		// Focusing our window restores unthrottled presence ticks immediately.
+		appInFront = true;
+		int beforeFocused = finder.Calls;
+		service.PresenceTimerTick();
+		Assert.Equal(beforeFocused + 1, finder.Calls);
+
+		await service.StopBridgeAsync();
 	}
 }

@@ -329,4 +329,53 @@ public partial class BridgeTests
 		Assert.Equal(0, sent[OutputBlock.Flag1] & (OutputBlock.LightbarControl | OutputBlock.PlayerLedControl | OutputBlock.MuteLedControl));
 		Assert.Equal(0, sent[OutputBlock.Flag2] & OutputBlock.LedBrightnessControl);
 	}
+
+	[Fact]
+	public void Output_PostFilterRepeats_AreSkipped_EvenWhenRumbleOrSuppressedLightsChange()
+	{
+		FakeLink link = new();
+		using BluetoothSession session = new(link);
+		using VirtualDualSense pad = Pad();
+		using ControllerBridge bridge = new(session, pad) { LightFromGame = false };
+		byte[] right = TriggerEffects.Feedback(2, 7);
+
+		SendOutput(pad, b =>
+		{
+			OutputBlock.SetLightbar(b, 1, 2, 3);
+			OutputBlock.SetTriggers(b, right, right);
+			OutputBlock.SetRumble(b, 10, 20);
+		});
+		Assert.Equal(1, bridge.Outputs);
+		Assert.Equal(((byte)10, (byte)20), bridge.Motors);
+
+		// Different rumble + suppressed lightbar changes must not trigger another 0x31 Bluetooth write.
+		SendOutput(pad, b =>
+		{
+			OutputBlock.SetLightbar(b, 99, 88, 77);
+			OutputBlock.SetTriggers(b, right, right);
+			OutputBlock.SetRumble(b, 200, 100);
+		});
+		Assert.Equal(1, bridge.Outputs);
+		Assert.Equal(((byte)200, (byte)100), bridge.Motors);
+		Assert.Single(link.Writes, w => w[0] == 0x31);
+
+		// Turning game light on sends the new light once, then rumble-only changes still skip 0x31 writes.
+		bridge.ApplyProfile(new BridgeProfile(LightFromGame: true));
+		SendOutput(pad, b =>
+		{
+			OutputBlock.SetLightbar(b, 99, 88, 77);
+			OutputBlock.SetTriggers(b, right, right);
+			OutputBlock.SetRumble(b, 200, 100);
+		});
+		Assert.Equal(2, bridge.Outputs);
+
+		SendOutput(pad, b =>
+		{
+			OutputBlock.SetLightbar(b, 99, 88, 77);
+			OutputBlock.SetTriggers(b, right, right);
+			OutputBlock.SetRumble(b, 5, 6);
+		});
+		Assert.Equal(2, bridge.Outputs);
+		Assert.Equal(((byte)5, (byte)6), bridge.Motors);
+	}
 }

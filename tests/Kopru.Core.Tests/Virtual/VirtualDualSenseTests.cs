@@ -148,4 +148,35 @@ public class VirtualDualSenseTests
 		Run(pad, [0x01, 11, 1, 0, 1, 0, 0, 0]);
 		Assert.Equal(1, pad.AlternateSetting(1));
 	}
+
+	[Fact]
+	public void AudioAndMic_TrackFramesIndependently_AndResetClearsClock()
+	{
+		using VirtualDualSense pad = Create();
+		IsoPacket[] tenMsOut = Enumerable.Range(0, 10).Select(i => new IsoPacket(i * 384, 384, 0, 0)).ToArray();
+		IsoPacket[] tenMsIn = Enumerable.Range(0, 10).Select(i => new IsoPacket(i * 196, 196, 0, 0)).ToArray();
+		List<int> audioFrames = [];
+		List<int> micFrames = [];
+
+		pad.Submit(Command(1, UsbIpCodes.DirOut, VirtualDualSense.AudioOutEndpoint, data: new byte[3840], packets: tenMsOut, startFrame: 100),
+			r => { lock (audioFrames) { audioFrames.Add(r.StartFrame); } });
+		pad.Submit(Command(2, UsbIpCodes.DirIn, VirtualDualSense.MicInEndpoint, packets: tenMsIn, startFrame: 100),
+			r => { lock (micFrames) { micFrames.Add(r.StartFrame); } });
+		pad.Submit(Command(3, UsbIpCodes.DirOut, VirtualDualSense.AudioOutEndpoint, data: new byte[3840], packets: tenMsOut, startFrame: 110),
+			r => { lock (audioFrames) { audioFrames.Add(r.StartFrame); } });
+		pad.Submit(Command(4, UsbIpCodes.DirIn, VirtualDualSense.MicInEndpoint, packets: tenMsIn, startFrame: 110),
+			r => { lock (micFrames) { micFrames.Add(r.StartFrame); } });
+
+		Assert.True(SpinWait.SpinUntil(() => audioFrames.Count == 2 && micFrames.Count == 2, 2000));
+		Assert.Equal(audioFrames[0] + 10, audioFrames[1]);
+		Assert.Equal(micFrames[0] + 10, micFrames[1]);
+
+		pad.Released();
+		SubmitResult? afterReset = null;
+		pad.Submit(Command(5, UsbIpCodes.DirOut, VirtualDualSense.AudioOutEndpoint, data: new byte[3840], packets: tenMsOut, startFrame: 50),
+			r => afterReset = r);
+
+		Assert.True(SpinWait.SpinUntil(() => afterReset != null, 2000));
+		Assert.Equal(50, afterReset!.StartFrame);
+	}
 }

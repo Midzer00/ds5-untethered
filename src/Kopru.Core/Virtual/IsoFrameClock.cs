@@ -36,7 +36,7 @@ internal sealed class IsoFrameClock : IDisposable
 
 	private long? frameBase;
 
-	private long nextFrame;
+	private readonly Dictionary<(uint Endpoint, uint Direction), long> nextFrames = [];
 
 	private volatile bool disposed;
 
@@ -103,6 +103,7 @@ internal sealed class IsoFrameClock : IDisposable
 		{
 			scheduled.Clear();
 			frameBase = null;
+			nextFrames.Clear();
 		}
 	}
 
@@ -113,7 +114,7 @@ internal sealed class IsoFrameClock : IDisposable
 		thread.Join(500);
 	}
 
-	// Consecutive transfers get consecutive frames; a gap (the host was late) starts again from now.
+	// Consecutive transfers on each endpoint get consecutive frames; a gap (the host was late) starts again from now.
 	private int NextFrames(SubmitCommand command, out double dueMs)
 	{
 		lock (gate)
@@ -121,9 +122,11 @@ internal sealed class IsoFrameClock : IDisposable
 			double now = clock.Elapsed.TotalMilliseconds;
 			frameBase ??= (long)now - command.StartFrame;
 			long current = (long)now - frameBase.Value;
-			long start = Math.Max(nextFrame, current);
-			nextFrame = start + command.Packets.Length;
-			dueMs = frameBase.Value + nextFrame;
+			var key = (command.Endpoint, command.Direction);
+			long start = Math.Max(nextFrames.GetValueOrDefault(key), current);
+			long end = start + command.Packets.Length;
+			nextFrames[key] = end;
+			dueMs = frameBase.Value + end;
 			return (int)start;
 		}
 	}
