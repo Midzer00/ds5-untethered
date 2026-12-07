@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-11-24",
+  "updated": "2026-12-07",
   "games": [
     {
       "name": "007 First Light",
@@ -59,6 +59,15 @@
       "adaptiveTriggers": true,
       "exeConfidence": "medium",
       "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
+    },
+    {
+      "name": "Aeterna Lucis",
+      "exe": [],
+      "steamAppId": 2710920,
+      "haptics": true,
+      "adaptiveTriggers": true,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
     },
     {
       "name": "Alan Wake 2",
@@ -1610,6 +1619,15 @@
       "adaptiveTriggers": true,
       "exeConfidence": "medium",
       "notes": "Wired USB only on PC per publisher; relayed by DS5 Untethered"
+    },
+    {
+      "name": "Rayman Origins: Enhanced Edition",
+      "exe": [],
+      "steamAppId": 4315530,
+      "haptics": true,
+      "adaptiveTriggers": false,
+      "exeConfidence": null,
+      "notes": "Added from PCGamingWiki; exe name unknown"
     },
     {
       "name": "Ready or Not",
