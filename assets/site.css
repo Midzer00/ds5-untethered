@@ -758,3 +758,15 @@ a.tm-row:focus-visible{outline:2px solid var(--powder);outline-offset:-2px;color
   .tm-has-by>.tm-row{min-height:34px}
   .tm-panel .tm-open{min-height:44px}
 }
+
+/* Hero counts (site/tools/stamp_counts.py writes them before each publish): downloads under Download, stars under Star.
+   Desktop: a quiet caption under the pill, out of flow so no pill moves. Phone: the number alone inside the pill. */
+.hp{position:relative}
+.hp-n{position:absolute;top:calc(100% + 7px);left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;font:500 11px/1 var(--mono);letter-spacing:.04em;color:var(--mute);font-variant-numeric:tabular-nums}
+.hp-n:empty{display:none}
+.hp .ic{flex:none}
+@media (min-width:861px){.hero-actions{gap:28px 12px;margin-bottom:14px}}
+@media (max-width:860px){
+  .hp-n{position:static;transform:none;font:500 12px/1 var(--mono);color:color-mix(in srgb,var(--raven) 60%,transparent)}
+  .hp-n-u{display:none}
+}
