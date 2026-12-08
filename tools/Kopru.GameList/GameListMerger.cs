@@ -47,8 +47,12 @@ public sealed class GameListFile
 
 	public static GameListFile Parse(string json) => JsonSerializer.Deserialize<GameListFile>(json, Options) ?? new GameListFile();
 
-	// Two-space indented JSON with CRLF line ends and a final line end, like the checked-in file.
-	public string ToJson() => JsonSerializer.Serialize(this, Options).Replace("\r\n", "\n").Replace("\n", "\r\n") + "\r\n";
+	// Two-space indented JSON with a final line end. The line end follows the file being replaced (LF in the repository
+	// and on the Linux workflow, CRLF in a Windows checkout), so a refresh never rewrites every line.
+	public string ToJson(string newLine = "\n") => JsonSerializer.Serialize(this, Options).Replace("\r\n", "\n").Replace("\n", newLine) + newLine;
+
+	// The line end a text file already uses: CRLF if it has any, else LF.
+	public static string NewLineOf(string text) => text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
 }
 
 // What a merge changed: game names added, removed and with changed flags.

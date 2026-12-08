@@ -30,7 +30,8 @@ if (wiki.Count < 20)
 	return 1;
 }
 
-MergeResult result = GameListMerger.Merge(GameListFile.Parse(File.ReadAllText(file)), wiki, today, prune);
+string currentJson = File.ReadAllText(file);
+MergeResult result = GameListMerger.Merge(GameListFile.Parse(currentJson), wiki, today, prune);
 Console.WriteLine($"Source: {client.Method}; {wiki.Count} games on the lists; {result.File.Games.Count} in the file.");
 Console.WriteLine($"Added ({result.Added.Count}): {string.Join(", ", result.Added)}");
 Console.WriteLine($"Removed ({result.Removed.Count}): {string.Join(", ", result.Removed)}");
@@ -39,7 +40,7 @@ if (dryRun || !result.HasChanges)
 {
 	return 0;
 }
-File.WriteAllText(file, result.File.ToJson(), new System.Text.UTF8Encoding(false));
+File.WriteAllText(file, result.File.ToJson(GameListFile.NewLineOf(currentJson)),new System.Text.UTF8Encoding(false));
 string sources = Path.Combine(Path.GetDirectoryName(file)!, "SOURCES.md");
 if (File.Exists(sources))
 {

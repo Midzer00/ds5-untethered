@@ -9,7 +9,8 @@ public static class SourcesNote
 
 	public static string Update(string sources, string today, string method, int wikiCount, MergeResult result)
 	{
-		string block = string.Join("\r\n",
+		string newLine = GameListFile.NewLineOf(sources);
+		string block = string.Join(newLine,
 			Start,
 			"## Last automatic refresh (tools/Kopru.GameList)",
 			"",
@@ -25,6 +26,6 @@ public static class SourcesNote
 		{
 			return sources[..s] + block + sources[(e + End.Length)..];
 		}
-		return sources.TrimEnd() + "\r\n\r\n" + block + "\r\n";
+		return sources.TrimEnd() + newLine + newLine + block + newLine;
 	}
 }

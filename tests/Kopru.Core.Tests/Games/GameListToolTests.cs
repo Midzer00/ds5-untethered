@@ -146,6 +146,23 @@ public class GameListToolTests
 	}
 
 	[Fact]
+	public void Output_KeepsTheLineEndsOfTheFileItReplaces()
+	{
+		// The weekly workflow runs on Linux where the checkout has LF; a CRLF rewrite there turned every line into a diff.
+		MergeResult result = GameListMerger.Merge(GameListFile.Parse(Current), Wiki, "2026-11-16");
+		string lf = result.File.ToJson(GameListFile.NewLineOf("{\n}\n"));
+		Assert.DoesNotContain("\r", lf);
+		Assert.EndsWith("}\n", lf);
+		string crlf = result.File.ToJson(GameListFile.NewLineOf("{\r\n}\r\n"));
+		Assert.Equal(lf.Replace("\n", "\r\n"), crlf);
+
+		string note = SourcesNote.Update("# Sources\n", "2026-11-16", "test", 5, result);
+		Assert.DoesNotContain("\r", note);
+		Assert.DoesNotContain("\r", SourcesNote.Update(note, "2026-11-23", "test", 5, result));
+		Assert.Contains("\r\n", SourcesNote.Update("# Sources\r\n", "2026-11-16", "test", 5, result));
+	}
+
+	[Fact]
 	public void Merge_AliasesCoverMultipleWikiTitles_WithoutReAddingOrPruning()
 	{
 		const string hubJson = """
