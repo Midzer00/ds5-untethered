@@ -8,6 +8,8 @@ const DEFAULTS = { release: 0.6, igniteStart: 0.6, igniteEnd: 0.8 };
 const SETTLE_BOX = { desktop: [0.5, 0.315, 0.4], mobile: [0.5, 0.27, 0.8] }, CTRL_ASPECT = 0.6;
 // The film starts only once it can play through; if that takes longer than LOAD_LIMIT_MS it is skipped for the still.
 const BEAT_MS = 350, LOAD_LIMIT_MS = 2500;
+// Short phones: the smallest the resting controller is drawn before the stack's gaps close, and after (fractions of its size).
+const FILM_MIN = 0.65, FILM_LAST = 0.5;
 
 // Development only: ?proxy=1 plays the proxy film in assets/dev/hero-proxy/ with its events.json; the manifest is not changed.
 async function withProxy(M) {
@@ -32,18 +34,66 @@ export async function heroFilm(M) {
 
   const pick = () => (innerWidth <= 820 || innerWidth / innerHeight < 0.9 ? 'mobile' : 'desktop');
   const use = k => { key = k; set = M.hero[k]; E = { ...DEFAULTS, ...set.events }; E.settle ??= E.igniteEnd; placeTitle(); };
+  const stack = home.querySelector('.hero-title'), osdTop = document.querySelector('.osd-top'), osdLow = document.querySelector('.osd-bottom');
+  const phone = matchMedia('(max-width:860px)');
+  // While the hero reaches below the screen (extra > 0), the bottom strip rides its lower edge until that edge scrolls into view.
+  let extra = 0, drop = 0;
+  const lowerStrip = () => {
+    const d = Math.max(0, Math.round(extra - scrollY));
+    if (d !== drop && osdLow) { drop = d; osdLow.style.transform = d ? `translateY(${d}px)` : ''; }
+  };
+  // Phones: the stack (name, line, release, pills) keeps its full size and ends clear of the bottom strip. When it does not fit
+  // under the controller, the film rises and shrinks (to FILM_MIN), then the stack's gaps close and the film may shrink to
+  // FILM_LAST; only then does the hero grow past the screen. Returns the stack's top.
+  const fitPhone = (top0, bottom, room) => {
+    const ceil = Math.min(top0, (osdTop ? osdTop.getBoundingClientRect().bottom : 52) + 8), size = bottom - top0;
+    // Where the controller's lower edge can go: k is its scale, end its new lower edge.
+    const film = kmin => {
+      const t = room - stack.offsetHeight - 28;
+      if (t >= bottom) return { k: 1, y: 0, end: bottom };
+      if (t - size >= ceil) return { k: 1, y: t - bottom, end: t };
+      const k = Math.max(kmin, (t - ceil) / size);
+      return { k, y: ceil - top0, end: ceil + k * size };
+    };
+    let f = film(FILM_MIN);
+    if (f.end + 28 + stack.offsetHeight > room) { home.classList.add('squeeze'); f = film(FILM_LAST); }
+    if (f.k < 1 || f.y) {
+      home.classList.add('lift');
+      home.style.setProperty('--film-o', `${top0.toFixed(1)}px`);
+      home.style.setProperty('--film-y', `${f.y.toFixed(1)}px`);
+      home.style.setProperty('--film-k', f.k.toFixed(4));
+    }
+    const top = f.end + 28;
+    extra = Math.max(0, Math.ceil(top + stack.offsetHeight - room));
+    return top;
+  };
+  // Phones: the stack also ends at least 12 px above the strip, however tall its text makes it.
+  const roomFor = vh => {
+    if (!phone.matches || !osdLow) return vh - 72;
+    return Math.min(vh - 72, vh - osdLow.offsetHeight - (parseFloat(getComputedStyle(osdLow).bottom) || 0) - 12);
+  };
   // The name sits under the controller's resting place, wherever the film's frame lands on this screen.
   const placeTitle = () => {
     if (!set) return;
-    const fw = video.videoWidth || still.naturalWidth || set.w || 16, fh = video.videoHeight || still.naturalHeight || set.h || 9, vw = home.clientWidth, vh = home.clientHeight;
+    // A grown hero keeps its height while this measures (the page does not shrink under the reader); vh is the screen's part.
+    const was = extra; extra = 0;
+    home.classList.remove('tight', 'lift', 'squeeze');
+    const fw = video.videoWidth || still.naturalWidth || set.w || 16, fh = video.videoHeight || still.naturalHeight || set.h || 9, vw = home.clientWidth, vh = home.clientHeight - was;
     const s = (getComputedStyle(video).objectFit === 'contain' ? Math.min : Math.max)(vw / fw, vh / fh), oy = (vh - fh * s) / 2;
     const [, cy, w] = set.settleBox || SETTLE_BOX[key], bottom = oy + (cy * fh + (w * fw * CTRL_ASPECT) / 2) * s;
     // The stack (name, buttons, hint) clears the controller and ends above the bottom OSD; if the screen is too short the hint's line goes first.
-    const stack = home.querySelector('.hero-title'), want = bottom + Math.max(52, vh * 0.06), room = vh - 72;
-    home.classList.remove('tight');
+    const want = bottom + Math.max(52, vh * 0.06), room = roomFor(vh);
     let top = Math.min(want, room - stack.offsetHeight);
-    if (top < bottom + 28) { home.classList.add('tight'); top = Math.max(bottom + 28, room - stack.offsetHeight); }
+    if (top < bottom + 28) {
+      home.classList.add('tight');
+      // Desktop: the hint may reach into the strip's empty middle, as before. Phones: the pills span the strip, so they must clear it.
+      if (!phone.matches) top = Math.max(bottom + 28, room - stack.offsetHeight);
+      else if (bottom + 28 + stack.offsetHeight <= room) top = bottom + 28;
+      else top = fitPhone(oy + (cy * fh - (w * fw * CTRL_ASPECT) / 2) * s, bottom, room);
+    }
     home.style.setProperty('--title-top', `${Math.round(top)}px`);
+    if (extra !== was) { home.classList.toggle('grow', extra > 0); if (extra) home.style.height = `calc(max(100svh, 560px) + ${extra}px)`; else home.style.removeProperty('height'); }
+    lowerStrip();
   };
   // Phones get H.264 first (hardware decoding, same size); on desktop the VP9 file is about a fifth smaller.
   const sources = () => (key === 'mobile' ? ['mp4', 'webm'] : ['webm', 'mp4'])
@@ -135,7 +185,7 @@ export async function heroFilm(M) {
   document.addEventListener('visibilitychange', sync);
   new IntersectionObserver(([e]) => { inView = e.isIntersecting; sync(); }, { threshold: 0.2 }).observe(home);
   new IntersectionObserver(([e]) => home.classList.toggle('away', !e.isIntersecting)).observe(home);
-  const onScroll = () => { const p = scrollY > innerHeight * 0.5; if (p !== past) { past = p; status(); } };
+  const onScroll = () => { const p = scrollY > innerHeight * 0.5; if (p !== past) { past = p; status(); } if (extra || drop) lowerStrip(); };
   addEventListener('scroll', onScroll, { passive: true });
   skip.addEventListener('click', () => { replay.focus({ preventScroll: true }); finish(true); });
   replay.addEventListener('click', () => { if (cine) { scrollTo(0, 0); intro(); skip.focus({ preventScroll: true }); } });

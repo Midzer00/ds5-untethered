@@ -770,3 +770,12 @@ a.tm-row:focus-visible{outline:2px solid var(--powder);outline-offset:-2px;color
   .hp-n{position:static;transform:none;font:500 12px/1 var(--mono);color:color-mix(in srgb,var(--raven) 60%,transparent)}
   .hp-n-u{display:none}
 }
+/* v24: short phones (hero.js placeTitle). The film rises and shrinks so the stack clears the bottom strip; then the stack's gaps
+   close (wider screens set the pills in rows); last, the hero grows past the screen and the film keeps the screen's height. */
+.home.lift .backdrop{transform:translateY(var(--film-y,0px)) scale(var(--film-k,1));transform-origin:50% var(--film-o,0px)}
+.home.grow .backdrop{bottom:auto;height:max(100svh,560px)}
+@media (max-width:860px){
+  .squeeze .hero-title{gap:10px}
+  .squeeze .hero-actions{gap:8px}
+}
+@media (min-width:600px) and (max-width:860px){.squeeze .hero-actions{flex-direction:row;flex-wrap:wrap;align-items:center;width:100%}}

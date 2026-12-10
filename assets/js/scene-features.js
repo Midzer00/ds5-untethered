@@ -71,7 +71,8 @@ export function featuresScene(engine, el, M, cards = {}) {
   el.append(probe);
   const lines = () => {
     const top = parseFloat(getComputedStyle(el).scrollMarginTop) || 64;
-    const low = osdLow ? innerHeight - osdLow.getBoundingClientRect().top : 50;
+    // The strip's own box, not its rect: on the shortest phones hero.js lowers it while the hero reaches below the screen.
+    const low = osdLow ? osdLow.offsetHeight + (parseFloat(getComputedStyle(osdLow).bottom) || 0) : 50;
     return [top, (probe.offsetHeight || innerHeight) - low - 16]; // the small viewport: the URL bar may be showing
   };
   const unfit = () => {
