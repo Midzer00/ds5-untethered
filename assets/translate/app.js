@@ -18,8 +18,12 @@
   var df = new Intl.DateTimeFormat(T.dateLocale, { day: 'numeric', month: 'short' });
   var fmt = function (n) { return nf.format(n); };
 
+  // AI drafts: assets/translate/ai-drafts next to this script (index.json lists the languages that have one)
+  var AI_BASE = new URL('ai-drafts/', (document.currentScript && document.currentScript.src) || location.href);
+
   var S = {
     en: null, enKeys: [],
+    ai: {}, aiShares: {},
     langs: {}, existing: [], reviewOnly: [],
     code: null, base: {}, isNew: false,
     store: null, storeStatus: null, restored: null, confirmDiscard: false, undo: null, draftMsg: '', edited: false, persistAsked: false,
@@ -139,7 +143,7 @@
   // it fetched, so choosing one of them does not fetch it again. A list cached by the home menu this session is
   // used as it is: names and percentages, no files.
   function loadLanguageList() {
-    if (!Langs) { loadEnglish().catch(function () { /* shown when a language is chosen */ }); return; }
+    if (!Langs) { loadEnglish().catch(function () { /* shown when a language is chosen */ }); loadAiShares(); return; }
     var cached = !!Langs.state();
     if (cached) loadEnglish().catch(function () { /* shown when a language is chosen */ });
     (cached ? (Langs.loadCredits ? Langs.loadCredits() : Promise.resolve()) : Langs.load({ en: loadEnglish })).then(function () {
@@ -162,6 +166,13 @@
       renderLangChoices();
       renderLanding();
       renderCredit();
+      // A language opened before the list arrived offered AI lines without knowing its open pull request: drop those
+      if (S.status === 'ready' && S.code && hasAi()) {
+        var code = S.code, taken = aiTaken(code, S.base), drop = Object.keys(S.ai).filter(taken);
+        if (drop.length) { drop.forEach(function (k) { delete S.ai[k]; }); rebuildRows(); }
+      }
+      // after the list: the AI shares need the files and the review keys it brought
+      loadAiShares();
     });
   }
 
@@ -174,6 +185,68 @@
       if (e && e.status === 404) return { exists: false, data: {} };
       throw e;
     });
+  }
+
+  /* AI drafts. Suggestions only: they live in S.ai (key -> text) and never in the draft store, the file or the
+     translated count. A language without a file there simply has none. */
+  var aiIndexP = null, aiFileP = {};
+  function loadAiIndex() {
+    if (!aiIndexP) aiIndexP = fetchJson(AI_BASE.href + 'index.json').then(function (j) {
+      var codes = j && Array.isArray(j.languages) ? j.languages : [];
+      return codes.filter(function (c) { return typeof c === 'string' && C.canonicalCode(c).ok; });
+    }, function () { return []; });
+    return aiIndexP;
+  }
+  // Resolves to the normalised file or null (none, or unreadable); never rejects
+  function loadAiFile(code) {
+    if (!aiFileP[code]) aiFileP[code] = loadAiIndex().then(function (codes) {
+      if (codes.indexOf(code) < 0) return null;
+      return fetchJson(AI_BASE.href + encodeURIComponent(code) + '.json').then(function (j) {
+        var a = C.normalizeAiDrafts(j);
+        return a.ok ? a : null;
+      }, function () { delete aiFileP[code]; return null; });
+    });
+    return aiFileP[code];
+  }
+  // A key some volunteer already has text for: the file on GitHub, or an open pull request for this language
+  function aiTaken(code, data) {
+    var rk = Langs && Langs.reviewKeys ? Langs.reviewKeys(code) : [], inReview = {};
+    rk.forEach(function (k) { inReview[k] = 1; });
+    return function (k) { return C.hasText(data && data[k]) || inReview[k] === 1; };
+  }
+  // The share of the strings with an AI suggestion, for the picker and the landing. A language listed from the
+  // session cache has no file at hand: its AI share is then capped by what is left after its translated share.
+  function aiShareOf(code, a) {
+    if (!a || !S.enKeys.length) return 0;
+    var L = S.langs[code], data = L && L.data ? L.data : (Langs && Langs.file ? Langs.file(code) : null);
+    var n = Object.keys(C.aiApplicable(S.en, a.strings, aiTaken(code, data))).length / S.enKeys.length;
+    if (!data && L && typeof L.pct === 'number') n = Math.min(n, Math.max(0, 1 - L.pct));
+    return n;
+  }
+  function loadAiShares() {
+    return Promise.all([loadAiIndex(), loadEnglish()]).then(function (r) {
+      return Promise.all(r[0].map(function (c) { return loadAiFile(c).then(function (a) { return [c, a]; }); }));
+    }).then(function (pairs) {
+      pairs.forEach(function (p) {
+        // the open language keeps its live count (updateProgress)
+        if (!(p[0] === S.code && S.status === 'ready')) S.aiShares[p[0]] = aiShareOf(p[0], p[1]);
+      });
+      if (Langs && Langs.setAi) Langs.setAi(S.aiShares);
+      if (landAi) landAi.hidden = !pairs.some(function (p) { return !!p[1]; });
+      renderLangChoices();
+      renderLanding();
+    }, function () { /* no AI drafts shown */ });
+  }
+
+  // The AI suggestion shown for a key right now (undefined when the volunteer side has text or there is none)
+  // (C.aiFor with the draft item read directly, as this runs per row)
+  function aiText(k) { return Object.prototype.hasOwnProperty.call(S.ai, k) && !C.hasText(val(k)) ? S.ai[k] : undefined; }
+  // What the row and the screens show: the volunteer's text, else the AI suggestion
+  function shown(k) {
+    var v = val(k);
+    if (C.hasText(v)) return v;
+    var a = aiText(k);
+    return a !== undefined ? a : v;
   }
 
   /* Draft: draft-store.js keeps one entry per edited string, written on every input, synced between tabs,
@@ -228,7 +301,7 @@
       if (!Object.prototype.hasOwnProperty.call(S.en, k)) return;
       var rec = rowCache.get(k);
       if (rec) {
-        var v = val(k);
+        var v = shown(k);
         v = v == null ? '' : v;
         if (rec.ta.value !== v) {
           // never pull text out from under the caret: mark it and sync when the field is left
@@ -454,9 +527,11 @@
   var search = h('input', 'tr-field', { type: 'search', placeholder: T.search, 'aria-label': T.searchLabel, autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search' });
   var searchWrap = h('div', 'tr-search', { html: icon('search', 'sm') }, [search]);
   var seg = h('div', 'au-seg tr-seg', { role: 'radiogroup', 'aria-label': T.filterLabel });
-  [['untranslated', T.filterUntranslated], ['all', T.filterAll], ['changed', T.filterChanged]].forEach(function (f) {
+  // AI Draft shows only for a language that has AI suggestions
+  [['untranslated', T.filterUntranslated], ['ai', T.filterAi], ['all', T.filterAll], ['changed', T.filterChanged]].forEach(function (f) {
     seg.append(h('button', null, { type: 'button', role: 'radio', 'data-filter': f[0], 'aria-checked': 'false', text: f[1] }));
   });
+  var aiFilterBtn = seg.querySelector('[data-filter=ai]');
   var groupCombo = Combo('tr-group-combo', T.groupLabel, null, function (v) {
     S.group = v === '__all' ? '' : v;
     renderList();
@@ -471,11 +546,14 @@
   seg.addEventListener('keydown', function (e) {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
-    var bs = Array.prototype.slice.call(seg.children), i = bs.indexOf(document.activeElement);
+    var bs = Array.prototype.filter.call(seg.children, function (b) { return !b.hidden; }), i = bs.indexOf(document.activeElement);
     var n = bs[(i + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length];
     n.focus(); setFilter(n.getAttribute('data-filter'));
   });
+  function hasAi() { for (var k in S.ai) if (Object.prototype.hasOwnProperty.call(S.ai, k)) return true; return false; }
   function setFilter(f) {
+    aiFilterBtn.hidden = !hasAi();
+    if (f === 'ai' && aiFilterBtn.hidden) f = 'untranslated';
     S.filter = f;
     Array.prototype.forEach.call(seg.children, function (b) {
       var on = b.getAttribute('data-filter') === f;
@@ -511,6 +589,14 @@
     return rv && rv.n > 0 ? T.reviewShare(pf.format(Math.max(0.01, Math.floor(rv.pct * 100) / 100))) : '';
   }
 
+  // The AI suggestions' share, appended to a language's figure: "2% · 91% AI"; alone for a language with nothing else
+  function aiRight(c, right) {
+    var a = S.aiShares[c];
+    if (!(a > 0)) return right;
+    var p = pf.format(Math.max(0.01, Math.floor(a * 100) / 100));
+    return right ? right + ' · ' + T.aiShareShort(p) : T.aiShare(p);
+  }
+
   function langItems() {
     var items = [], seen = {};
     var ex = S.existing.concat(S.reviewOnly);
@@ -520,12 +606,13 @@
     ex.forEach(function (c) {
       if (seen[c]) return; seen[c] = 1;
       var L = S.langs[c];
-      items.push({ value: c, label: langName(c), lang: c, meta: uiName(c) + ' · ' + c, right: L && L.exists ? (L.pct == null ? '' : pf.format(Math.floor(L.pct * 100) / 100)) : reviewRight(c) || T.newLanguage, selected: c === S.code });
+      var right = L && L.exists ? (L.pct == null ? '' : pf.format(Math.floor(L.pct * 100) / 100)) : reviewRight(c);
+      items.push({ value: c, label: langName(c), lang: c, meta: uiName(c) + ' · ' + c, right: aiRight(c, right) || T.newLanguage, selected: c === S.code });
     });
     var wanted = SUGGESTED.filter(function (c) { return !seen[c]; });
     if (wanted.length) items.push({ heading: T.suggestedHeading });
     wanted.forEach(function (c) {
-      items.push({ value: c, label: nativeName(c), lang: c, meta: uiName(c) + ' · ' + c, right: reviewRight(c) || T.newLanguage, selected: c === S.code });
+      items.push({ value: c, label: nativeName(c), lang: c, meta: uiName(c) + ' · ' + c, right: aiRight(c, reviewRight(c)) || T.newLanguage, selected: c === S.code });
     });
     items.push({ divider: true });
     items.push({ value: '__other', label: T.other });
@@ -551,14 +638,17 @@
     var tok = ++S.token;
     S.code = code;
     S.status = 'loading';
+    S.ai = {};
     setHash(code);
     renderAll();
-    Promise.all([loadEnglish(), loadLangFile(code), loadVisual()]).then(function (res) {
+    Promise.all([loadEnglish(), loadLangFile(code), loadVisual(), loadAiFile(code)]).then(function (res) {
       if (tok !== S.token) return;
       var f = res[1];
       S.base = f.data && typeof f.data === 'object' && !Array.isArray(f.data) ? f.data : {};
       S.isNew = !f.exists;
       if (f.exists) setLangData(code, S.base); else ensureLang(code, false);
+      // AI suggestions for the keys nobody has text for (the file, an open pull request); the draft is checked per row
+      S.ai = res[3] ? C.aiApplicable(S.en, res[3].strings, aiTaken(code, S.base)) : {};
       loadDraft(code);
       S.filter = 'untranslated'; S.query = ''; S.group = ''; search.value = '';
       dropBorrowed();
@@ -907,16 +997,24 @@
     });
   }
 
+  // Translated counts only the volunteer's text; AI suggestions waiting for review are counted and drawn apart
   function updateProgress() {
-    var total = S.enKeys.length;
-    var done = C.countTranslated(S.enKeys, S.base, draftValues());
-    progText.textContent = T.progress(fmt(done), fmt(total));
+    var total = S.enKeys.length, vals = draftValues();
+    var done = C.countTranslated(S.enKeys, S.base, vals);
+    var ai = C.countAi(S.enKeys, S.base, vals, S.ai);
+    progText.textContent = T.progress(fmt(done), fmt(total)) + (ai ? ' · ' + T.aiCount(fmt(ai)) : '');
     var pct = total ? Math.round(done / total * 1000) / 10 : 0;
+    var aiPct = total ? Math.round(ai / total * 1000) / 10 : 0;
     meter.style.setProperty('--v', pct + '%');
+    meter.style.setProperty('--va', Math.min(100, pct + aiPct) + '%');
+    meter.classList.toggle('has-ai', ai > 0);
     pctText.textContent = pf.format(total ? Math.floor(done / total * 100) / 100 : 0);
+    if (ai) pctText.appendChild(h('span', 'tr-pct-ai', { text: ' · ' + T.aiShareShort(pf.format(Math.max(0.01, Math.floor(ai / total * 100) / 100))) }));
     meter.setAttribute('aria-valuenow', String(pct));
+    meter.setAttribute('aria-valuetext', T.progress(fmt(done), fmt(total)) + (ai ? ', ' + T.aiCount(fmt(ai)) : ''));
     var L = S.langs[S.code];
     if (L && L.exists) L.pct = total ? done / total : 0;
+    if (S.code && hasAi()) S.aiShares[S.code] = total ? ai / total : 0;
   }
 
   function updateSubbar() {
@@ -951,8 +1049,11 @@
     var tag = h('span', 'au-tag tr-changed', { text: T.englishChanged, hidden: true });
     var ghTag = h('span', 'au-tag tr-changed', { text: T.ghChanged, hidden: true });
     var tabTag = h('span', 'au-tag tr-changed', { text: T.otherTab, hidden: true });
+    // An AI suggestion: its label and Accept, which keeps the text as the volunteer's own
+    var aiTag = h('span', 'au-tag tr-changed tr-ai-tag', { text: T.aiTag, hidden: true });
+    var aiAccept = h('button', 'tr-ai-accept', { type: 'button', 'data-ai-accept': k, 'aria-label': T.aiAcceptLabel(k), text: T.aiAccept, hidden: true });
     var left = h('div', 'tr-src', null, [
-      h('div', 'tr-key', null, [h('span', 'tr-keytext', { text: k }), tag, ghTag, tabTag]),
+      h('div', 'tr-key', null, [h('span', 'tr-keytext', { text: k }), tag, ghTag, tabTag, aiTag, aiAccept]),
       h('p', 'tr-en', { lang: 'en', text: en })
     ]);
     if (k === '@name') left.append(h('p', 'au-caption tr-note', { text: T.nameHint }));
@@ -974,13 +1075,13 @@
     var ghNote = h('p', 'au-caption tr-note tr-ghnow', { hidden: true });
     var seen = h('div', 'tr-seen', { hidden: true });
     left.append(ghNote, seen);
-    var v = val(k);
+    var v = shown(k);
     var ta = h('textarea', 'tr-input', { dir: 'auto', lang: S.code, rows: '1', 'data-key': k, 'aria-label': T.translationOf(k), placeholder: k === '@name' ? nativeName(S.code) : null });
     ta.value = v == null ? '' : v;
     if (growByJs) ta.rows = Math.max(1, Math.min(12, Math.ceil(Math.max(C.charLength(ta.value), C.charLength(en)) / 55)));
     var warns = h('div', 'tr-warns');
     var row = h('div', 'tr-row', { 'data-key': k }, [left, h('div', 'tr-dst', null, [ta, warns])]);
-    var rec = { el: row, ta: ta, warns: warns, tag: tag, ghTag: ghTag, ghNote: ghNote, tabTag: tabTag, remote: false, key: k, seen: seen };
+    var rec = { el: row, ta: ta, warns: warns, tag: tag, ghTag: ghTag, ghNote: ghNote, tabTag: tabTag, aiTag: aiTag, aiAccept: aiAccept, remote: false, key: k, seen: seen };
     refreshRow(rec);
     fillSeen(rec);
     return rec;
@@ -1007,6 +1108,11 @@
     rec.ghTag.hidden = !gh;
     rec.ghNote.hidden = !gh;
     rec.ghNote.textContent = gh ? T.ghNow(baseText(k)) : '';
+    // the field still holds the untouched AI suggestion: marked, not counted, not in any file until accepted or edited
+    var a = aiText(k), isAi = a !== undefined && text === a;
+    rec.aiTag.hidden = rec.aiAccept.hidden = !isAi;
+    rec.ta.classList.toggle('is-ai', isAi);
+    rec.el.classList.toggle('is-ai', isAi);
     var r = C.validate(S.en[k], text, S.code);
     rec.warns.textContent = '';
     r.errors.forEach(function (e) {
@@ -1029,7 +1135,18 @@
     });
     rec.ta.classList.toggle('is-bad', r.errors.length > 0);
     rec.ta.setAttribute('aria-invalid', r.errors.length ? 'true' : 'false');
+    if (isAi) rec.ta.setAttribute('aria-description', T.aiTag); else rec.ta.removeAttribute('aria-description');
     if (r.errors.length) S.bad[k] = true; else delete S.bad[k];
+  }
+
+  // Accept: the AI suggestion becomes a normal draft value, exactly as if the volunteer had typed it
+  function acceptAi(k) {
+    var rec = rowCache.get(k), a = aiText(k);
+    if (!S.store || a === undefined || !rec) return;
+    var focusTa = document.activeElement === rec.aiAccept;
+    rec.ta.value = a;
+    rec.ta.dispatchEvent(new Event('input', { bubbles: true }));
+    if (focusTa) rec.ta.focus({ preventScroll: true });
   }
 
   function grow(ta) {
@@ -1044,7 +1161,8 @@
     if (!ta.classList || !ta.classList.contains('tr-input')) return;
     var k = ta.getAttribute('data-key');
     if (!S.store) return;
-    // stored at once, one entry per string; this tab's latest typing wins over a change from another tab
+    // stored at once, one entry per string; this tab's latest typing wins over a change from another tab.
+    // Editing an AI suggestion makes it the volunteer's own text.
     S.store.set(k, ta.value, S.en[k]);
     if (!S.edited) {
       S.edited = true;
@@ -1066,7 +1184,7 @@
     if (!rec || !rec.remote) return;
     rec.remote = false;
     rec.tabTag.hidden = true;
-    var v = val(rec.key);
+    var v = shown(rec.key);
     ta.value = v == null ? '' : v;
     grow(ta);
     refreshRow(rec);
@@ -1094,6 +1212,8 @@
       ta.dispatchEvent(new Event('input', { bubbles: true }));
       return;
     }
+    var acc = e.target.closest('[data-ai-accept]');
+    if (acc) { acceptAi(acc.getAttribute('data-ai-accept')); return; }
     var show = e.target.closest('[data-show-all]');
     if (show) { S.query = ''; search.value = ''; S.group = ''; setFilter('all'); }
     var on = e.target.closest('[data-show-on]');
@@ -1115,7 +1235,7 @@
 
   function matches(k, q) {
     if (!q) return true;
-    var v = val(k);
+    var v = shown(k);
     return k.toLowerCase().indexOf(q) >= 0 || S.en[k].toLowerCase().indexOf(q) >= 0 || (typeof v === 'string' && v.toLowerCase().indexOf(q) >= 0);
   }
 
@@ -1127,6 +1247,7 @@
     S.enKeys.forEach(function (k) {
       var v = val(k);
       if (S.filter === 'untranslated' && C.hasText(v)) return;
+      if (S.filter === 'ai' && aiText(k) === undefined) return;
       if (S.filter === 'changed' && !draftItem(k)) return;
       if (!matches(k, q)) return;
       var g = C.groupOf(k);
@@ -1150,6 +1271,7 @@
       var msg, act = null;
       if (S.filter === 'untranslated' && !q) { msg = T.allDone; act = h('button', 'au-btn', { type: 'button', 'data-show-all': '1', text: T.showAll }); }
       else if (S.filter === 'changed' && !q) msg = T.noChanges;
+      else if (S.filter === 'ai' && !q) msg = T.noAiLeft;
       else msg = T.noMatch;
       list.append(h('section', 'au-panel tr-empty', null, [h('p', 'au-h2', { text: msg }), act]));
       return;
@@ -1586,6 +1708,8 @@
   function isVisual() { return !!V && S.status === 'ready' && S.mode === 'visual'; }
   function isDone(k) { return C.hasText(val(k)); }
   function isBad(k) { return !!S.bad[k] && C.hasText(val(k)); }
+  // An AI suggestion waiting for review: not done, but previewed on the screens so it can be checked in place
+  function isAi(k) { return aiText(k) !== undefined; }
   function curShot() { return V.shots[VS.shot]; }
   function itemAt(idx) { return curShot().items[idx]; }
   function rgb(c) { return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')'; }
@@ -1932,7 +2056,7 @@
 
   // Live preview: a flat patch over the English and the translation in the app's font
   function paintItem(idx) {
-    var it = itemAt(idx), p = (patches[VS.shot] || [])[idx], v = val(it.key), el = paintEls[idx];
+    var it = itemAt(idx), p = (patches[VS.shot] || [])[idx], v = shown(it.key), el = paintEls[idx];
     var show = VS.preview && C.hasText(v) && p && p.ok && !it.composite;
     if (!show) { if (el) el.hidden = true; return; }
     if (!el) {
@@ -1967,13 +2091,14 @@
       paint.append(el);
     }
     el.hidden = false;
+    el.classList.toggle('is-ai', isAi(it.key));
     el.lastChild.textContent = C.previewText(v);
     growButton(el, it, p);
   }
 
   // Off-screen measuring at 1x in the app's font; advisory only
   function fitOf(idx) {
-    var it = itemAt(idx), v = val(it.key);
+    var it = itemAt(idx), v = shown(it.key);
     if (!fontsReady || !C.hasText(v) || it.formatted || it.composite) return null;
     var text = C.previewText(v), ck = VS.shot + '|' + idx, c = fitCache[ck];
     if (c && c.text === text) return c.res;
@@ -1993,12 +2118,13 @@
   function updateSpot(idx) {
     var b = spotEls[idx];
     if (!b) return;
-    var k = itemAt(idx).key, done = isDone(k), bad = isBad(k), f = done ? fitOf(idx) : null;
+    var k = itemAt(idx).key, done = isDone(k), bad = isBad(k), ai = !done && isAi(k), f = done || ai ? fitOf(idx) : null;
     var side = f && (f.kind === 'wide' || (f.kind === 'lines' && !f.minor)) ? f.side : '';
     // a label painted from its left edge (after an icon) spills on the right
     var pt = (patches[VS.shot] || [])[idx];
     if (side === 'left' && pt && pt.lead) side = 'right';
     b.classList.toggle('is-done', done);
+    b.classList.toggle('is-ai', ai);
     b.classList.toggle('is-bad', bad);
     b.classList.toggle('over-right', side === 'right');
     b.classList.toggle('over-left', side === 'left');
@@ -2006,7 +2132,7 @@
     var tab = b.querySelector('.vm-tab');
     if (bad && !tab) b.append(h('span', 'vm-tab', { 'aria-hidden': 'true', html: icon('warn') }));
     else if (!bad && tab) tab.remove();
-    b.setAttribute('aria-label', S.en[k] + ' · ' + (bad ? T.vmProblem : done ? T.vmTranslated : T.filterUntranslated));
+    b.setAttribute('aria-label', S.en[k] + ' · ' + (bad ? T.vmProblem : done ? T.vmTranslated : ai ? T.aiTag : T.filterUntranslated));
     paintItem(idx);
   }
   function refreshSpots() { if (V && VS.built >= 0) curShot().items.forEach(function (it, idx) { updateSpot(idx); }); }
@@ -2201,13 +2327,14 @@
     );
     var box = h('div', 'vm-items');
     shot.keys.forEach(function (k) {
-      var v = val(k), done = isDone(k), bad = isBad(k);
+      var v = shown(k), done = isDone(k), bad = isBad(k), ai = !done && isAi(k), has = done || ai;
       // the label carries the state, so an untranslated text is one line
-      var label = S.en[k] + ' · ' + (done ? C.previewText(v) + ' · ' : '') + (bad ? T.vmProblem : done ? T.vmTranslated : T.filterUntranslated);
-      var b = h('button', 'vm-li' + (done ? ' is-done' : ''), { type: 'button', 'data-key': k, 'aria-label': label }, [
+      var label = S.en[k] + ' · ' + (has ? C.previewText(v) + ' · ' : '') + (bad ? T.vmProblem : done ? T.vmTranslated : ai ? T.aiTag : T.filterUntranslated);
+      var b = h('button', 'vm-li' + (done ? ' is-done' : '') + (ai ? ' is-ai' : ''), { type: 'button', 'data-key': k, 'aria-label': label }, [
         h('span', 'vm-li-en', { lang: 'en', text: S.en[k] }),
-        h('span', 'vm-li-tr' + (done ? '' : ' is-empty'), { lang: done ? S.code : null, dir: done ? 'auto' : null, text: done ? C.previewText(v) : T.filterUntranslated })
+        h('span', 'vm-li-tr' + (has ? '' : ' is-empty'), { lang: has ? S.code : null, dir: has ? 'auto' : null, text: has ? C.previewText(v) : T.filterUntranslated })
       ]);
+      if (ai) b.append(h('span', 'vm-li-ai', { 'aria-hidden': 'true', text: T.aiTagShort }));
       if (bad) b.append(h('span', 'vm-li-warn', { html: icon('alert', 'sm') }));
       box.append(b);
     });
@@ -2224,7 +2351,7 @@
   function updateFitNote() {
     fitNote.textContent = '';
     var idx = VS.item, it = idx >= 0 ? itemAt(idx) : null;
-    if (!it || !isDone(it.key)) return;
+    if (!it || !(isDone(it.key) || isAi(it.key))) return;
     var f = fitOf(idx);
     if (f && f.kind === 'wide') fitNote.append(warnLine(T.vmWider(fmt(f.pct)), false));
     else if (f && f.kind === 'lines') fitNote.append(warnLine(T.vmLines(fmt(f.lines), fmt(f.max)), false));
@@ -2583,6 +2710,8 @@
   var contBox = h('section', 'tr-box tr-land-cont', { 'aria-labelledby': 'land-cont-t', hidden: true });
   var contList = h('ul', 'tr-land-drafts');
   var langList = h('ul', 'tr-land-list');
+  // Shown once ai-drafts/index.json names a language
+  var landAi = h('p', 'tr-land-ai tr-land-aidraft', { text: T.howAiDrafts, hidden: true });
   var ldf = new Intl.DateTimeFormat(T.dateLocale, { day: 'numeric', month: 'short', year: 'numeric' });
   var hrefFor = function (code) { return code ? '#lang=' + encodeURIComponent(code) : '#other'; };
 
@@ -2603,6 +2732,7 @@
         h('section', 'tr-land-how', { 'aria-labelledby': 'land-how-t' }, [
           h('h3', 'tr-land-label', { id: 'land-how-t', text: T.howTitle }),
           steps,
+          landAi,
           h('p', 'tr-land-ai', { text: T.howAi }),
           h('p', 'tr-land-guide', null, [h('a', 'meta', { href: GUIDE, target: '_blank', rel: 'noopener', text: T.guide })])
         ])
@@ -2656,6 +2786,7 @@
     // a language not started on GitHub but with a draft here says Draft, not Not started
     var drafted = {};
     drafts.forEach(function (d) { drafted[d.code.toLowerCase()] = 1; });
+    if (Langs && Langs.setAi) Langs.setAi(S.aiShares);
     if (Langs) Langs.rows(Langs.text.en, hrefFor).forEach(function (o) {
       if (o.code && drafted[o.code.toLowerCase()] && o.status === Langs.text.en.notStarted) o.status = T.draftShort;
       langList.append(Langs.rowEl(o));

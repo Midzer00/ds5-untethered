@@ -10,6 +10,9 @@
 // not in the app yet. Without the pull request list (rate limit, offline) nothing is shown for them.
 // The app offers a volunteer language only from SHIP_SHARE of the strings (StringCatalog.ShipShare), so a file below it
 // is marked as not in the app yet, with the same dashed bar.
+// AI drafts (assets/translate/ai-drafts, suggestions waiting for a volunteer's review) are shown only where a page hands
+// their shares over with setAi(); the translation page does. They never count as translated: a language with nothing
+// translated shows its AI share with the dashed bar, one with some shows it in its note.
 (function () {
   'use strict';
 
@@ -23,7 +26,7 @@
   var SUGGESTED = ['zh-Hans', 'ru', 'es', 'pt-BR', 'de', 'ja', 'fr', 'pl', 'ko'];
   var MAINTAINED = 'tr';
   var SHIP_SHARE = 0.95;
-  var CACHE_KEY = 'ds5-translate-menu-2';
+  var CACHE_KEY = 'ds5-translate-menu-3'; // -3: review carries the keys it fills
   var CACHE_MS = 10 * 60 * 1000; // a list older than this is fetched again, so merged translations show up
   var CODE = /^([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)\.json$/;
   var CREDITS_URL = 'https://raw.githubusercontent.com/Midzer00/ds5-untethered/translation-data/translators.json';
@@ -38,6 +41,8 @@
       notStarted: 'Not started', maintained: 'Maintained by the project', by: 'by',
       reviewOnly: 'In review, not in the app yet', reviewMore: function (p) { return p + ' in review'; },
       notShipped: 'Not in the app yet',
+      bare: function (n) { return n + '%'; }, underBare: '<1%',
+      aiShare: function (p) { return p + ' AI draft'; }, aiNote: function (p) { return p + ' AI draft to review'; },
       other: 'Other Language…', open: 'Open the Translation Page', close: 'Close'
     },
     tr: {
@@ -46,6 +51,7 @@
       notStarted: 'Başlanmadı', maintained: 'Proje tarafından çevriliyor', by: 'çeviren:',
       reviewOnly: 'İncelemede, henüz yayında değil', reviewMore: function (p) { return p + ' incelemede'; },
       notShipped: 'Henüz yayında değil',
+      // no AI draft labels yet: Turkish copy goes through its own review; without aiShare the rows show none
       other: 'Başka Bir Dil…', open: 'Çeviri Sayfasını Aç', close: 'Kapat'
     }
   };
@@ -68,6 +74,11 @@
     }).then(function (j) { clearTimeout(t); return j; }, function (e) { clearTimeout(t); throw e; });
   }
   var isObj = function (j) { return j && typeof j === 'object' && !Array.isArray(j); };
+
+  // The keys a file fills with text
+  function filledKeys(data) {
+    return Object.keys(data).filter(function (k) { var v = data[k]; return typeof v === 'string' && v.trim() !== ''; });
+  }
 
   // en.json keys without @name; a language counts the keys it fills with text
   function percent(en, data) {
@@ -127,7 +138,7 @@
         if (!l) { l = { code: p.code, name: null, pct: null, review: null, reviewOnly: true }; langs.push(l); }
         if (!l.name && typeof p.data['@name'] === 'string') l.name = p.data['@name'];
         var pct = percent(en, p.data), n = Math.round(pct * Object.keys(en).filter(function (k) { return k !== '@name'; }).length);
-        if (!l.review || pct > l.review.pct) l.review = { pct: pct, n: n, pr: p.pr, url: p.url, login: p.login };
+        if (!l.review || pct > l.review.pct) l.review = { pct: pct, n: n, pr: p.pr, url: p.url, login: p.login, keys: filledKeys(p.data).filter(function (k) { return Object.prototype.hasOwnProperty.call(en, k); }) };
       });
       try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ langs: langs, at: Date.now() })); } catch (e) { /* storage may be blocked */ }
     }).catch(function () {
@@ -227,7 +238,14 @@
     return n === 0 && p > 0 ? T.under : T.pct(n);
   }
 
+  // A share as a bare percentage ('92%'), for the AI draft labels
+  function barePct(T, p) { return pctText({ pct: T.bare, under: T.underBare }, p); }
+
   /* ---------- rows ---------- */
+
+  // AI draft shares by lower-case code, set by a page that loads the drafts ({} shows none)
+  var ai = {};
+  function setAi(map) { ai = {}; Object.keys(map || {}).forEach(function (c) { if (typeof map[c] === 'number' && map[c] > 0) ai[c.toLowerCase()] = map[c]; }); }
 
   // The list as row descriptions: the existing files by progress (Turkish greyed), the suggested ones not started,
   // then Other Language. hrefFor(code) links a language; hrefFor(null) links Other Language.
@@ -239,10 +257,14 @@
       var has = typeof pct === 'number', rv = !tr && review && typeof review.pct === 'number' ? review.pct : null;
       // Only in review: its share, drawn as a review bar. In the app with more in review: the app's share and a note.
       var only = !has && rv != null, more = has && rv != null && rv > pct, unshipped = !tr && has && pct < SHIP_SHARE;
+      // AI drafts: the share of the strings with a suggestion waiting for review (never counted as translated)
+      var ap = !tr && T.aiShare ? ai[code.toLowerCase()] || 0 : 0, aiOnly = ap > 0 && !has && !only;
+      var note = tr ? T.maintained : only ? T.reviewOnly : more ? T.reviewMore(pctText(T, rv)) : unshipped ? T.notShipped : null;
+      if (ap > 0 && !aiOnly) note = (note ? note + ' · ' : '') + T.aiNote(barePct(T, ap));
       out.push({
-        code: code, name: nativeName(code, name), off: tr, pct: has ? pct : only ? rv : null, pending: only || unshipped,
-        note: tr ? T.maintained : only ? T.reviewOnly : more ? T.reviewMore(pctText(T, rv)) : unshipped ? T.notShipped : null,
-        status: state === 'loading' ? '…' : has ? pctText(T, pct) : only ? pctText(T, rv) : state === 'new' ? T.notStarted : '',
+        code: code, name: nativeName(code, name), off: tr, pct: has ? pct : only ? rv : aiOnly ? ap : null, pending: only || unshipped || aiOnly,
+        note: note,
+        status: state === 'loading' ? '…' : has ? pctText(T, pct) : only ? pctText(T, rv) : aiOnly ? T.aiShare(barePct(T, ap)) : state === 'new' ? T.notStarted : '',
         href: tr ? null : hrefFor(code), by: tr ? [] : creditsFor(code), byLead: T.by
       });
     };
@@ -287,6 +309,11 @@
       return l && l.review ? l.review : null;
     },
     file: function (code) { return Object.prototype.hasOwnProperty.call(files, code) ? files[code] : null; },
+    reviewKeys: function (code) {
+      var r = this.reviewFor(code);
+      return r && Array.isArray(r.keys) ? r.keys : [];
+    },
+    setAi: setAi,
     load: load, rows: rows, rowEl: rowEl, nativeName: nativeName, pctText: pctText,
     loadCredits: loadCredits, credits: function () { return credits; }, creditsFor: creditsFor,
     creditParts: creditParts, creditNodes: creditNodes, parseCredits: parseCredits

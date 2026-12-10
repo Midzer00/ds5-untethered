@@ -243,6 +243,73 @@
     return n;
   }
 
+  /* ---------- AI drafts ----------
+     assets/translate/ai-drafts/<code>.json: { model, generated, source, strings: { key: [text, enHash] } }. A line is
+     a suggestion only: it is never part of the draft store, the output file or the translated count. It is offered
+     only while its English is unchanged (enHash) and while nobody has text for that key (the file on GitHub, this
+     browser's draft, an open pull request). Accept, or any edit, turns it into a normal draft value. */
+
+  // Short hash of an English text: FNV-1a 32-bit over the UTF-16 code units, 8 hex digits. The build script uses this
+  // same function, so the page and the files agree.
+  function textHash(s) {
+    s = String(s == null ? '' : s);
+    var h = 0x811c9dc5;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return ('0000000' + h.toString(16)).slice(-8);
+  }
+
+  // Keys that are never AI-drafted: the language's own name (@name) and any other @ meta key.
+  function aiSkipKey(k) { return typeof k !== 'string' || k.charAt(0) === '@'; }
+
+  // Validates a parsed ai-drafts file. Returns { ok:false } or { ok:true, model, generated, source, strings }.
+  function normalizeAiDrafts(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !raw.strings || typeof raw.strings !== 'object' || Array.isArray(raw.strings)) return { ok: false };
+    var strings = {};
+    Object.keys(raw.strings).forEach(function (k) {
+      var e = raw.strings[k];
+      if (aiSkipKey(k) || k === '__proto__' || k === 'constructor' || k === 'prototype') return;
+      if (!Array.isArray(e) || !hasText(e[0]) || typeof e[1] !== 'string') return;
+      strings[k] = [e[0], e[1]];
+    });
+    return {
+      ok: true, strings: strings,
+      model: typeof raw.model === 'string' ? raw.model : '',
+      generated: typeof raw.generated === 'string' ? raw.generated : '',
+      source: typeof raw.source === 'string' ? raw.source : ''
+    };
+  }
+
+  // The AI lines that apply to the live English: { key: text } for keys en has, whose English hash still matches,
+  // and that taken(key) does not claim (volunteer text from the file on GitHub or an open pull request).
+  function aiApplicable(en, strings, taken) {
+    var out = {};
+    if (!en || !strings) return out;
+    Object.keys(strings).forEach(function (k) {
+      if (aiSkipKey(k) || !Object.prototype.hasOwnProperty.call(en, k)) return;
+      var e = strings[k];
+      if (!Array.isArray(e) || !hasText(e[0]) || e[1] !== textHash(en[k])) return;
+      if (taken && taken(k)) return;
+      out[k] = e[0];
+    });
+    return out;
+  }
+
+  // The AI suggestion shown for a key right now: only while the volunteer side (draft, then file) has no text.
+  function aiFor(key, base, draft, ai) {
+    if (!ai || !Object.prototype.hasOwnProperty.call(ai, key)) return undefined;
+    return hasText(effective(key, base, draft)) ? undefined : ai[key];
+  }
+
+  function countAi(enKeys, base, draft, ai) {
+    var n = 0;
+    if (!ai) return 0;
+    for (var i = 0; i < enKeys.length; i++) if (aiFor(enKeys[i], base, draft, ai) !== undefined) n++;
+    return n;
+  }
+
   // Language subtags that name no language: undetermined, multiple, no linguistic content, uncoded.
   var NOT_A_LANGUAGE = { und: true, mul: true, zxx: true, mis: true };
 
@@ -588,6 +655,12 @@
     hasText: hasText,
     buildOutput: buildOutput,
     countTranslated: countTranslated,
+    textHash: textHash,
+    aiSkipKey: aiSkipKey,
+    normalizeAiDrafts: normalizeAiDrafts,
+    aiApplicable: aiApplicable,
+    aiFor: aiFor,
+    countAi: countAi,
     canonicalCode: canonicalCode,
     knownCode: knownCode,
     MAX_DEPTH: MAX_DEPTH,

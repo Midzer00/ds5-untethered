@@ -455,8 +455,9 @@ a:hover{color:var(--powder-deep)}
   .tr-draft-l{display:none}
   .au .tr-draft-btn{height:44px;padding:0 8px 0 12px}
   .tr-draft-menu{position:fixed;left:16px;right:16px;top:auto;width:auto;max-width:none}
-  .tr-r2{grid-template-columns:minmax(0,1fr) auto;gap:8px}
-  .tr-group-combo{grid-column:1/-1}
+  .tr-r2{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+  .tr-group-combo{grid-column:auto}
+  .tr-r2>.tr-seg{order:3;grid-column:1/-1;width:100%;grid-auto-columns:minmax(max-content,1fr)}
   .au-panel{padding:14px 16px}
   .tr-row{grid-template-columns:minmax(0,1fr);gap:10px;padding:14px 0}
   .tr-gloss{grid-template-columns:minmax(0,1fr)}
@@ -707,3 +708,27 @@ a:hover{color:var(--powder-deep)}
 @media (prefers-reduced-motion:reduce){
   .vm-ed{transition:none}
 }
+
+/* AI drafts: suggestions waiting for a volunteer's review. One quiet colour, --powder-deep (the site's darker powder),
+   marks them everywhere: the row's label, the dashed edge of its field and of its box on the screens. The suggested
+   text itself stays --mute until it is accepted or edited, so it never reads as a confirmed translation. */
+.tr-app .tr-ai-tag{color:var(--powder-deep)}
+.au .tr-ai-accept{position:relative;padding:0;border:0;background:none;font:600 11px/1.45 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--paper);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;cursor:pointer}
+.au .tr-ai-accept{padding:1px 9px;border:1px solid color-mix(in srgb,var(--paper) 28%,transparent);border-radius:999px;text-decoration:none}
+.au .tr-ai-accept:hover{color:var(--powder);border-color:currentColor}
+.au .tr-input.is-ai{border-style:dashed;border-color:color-mix(in srgb,var(--powder-deep) 80%,transparent);background:color-mix(in srgb,var(--powder-deep) 6%,var(--raven));color:var(--mute)}
+.au .tr-input.is-ai:focus,.au .tr-input.is-ai:focus-visible{border-color:var(--au-accent);background:var(--raven)}
+.au .tr-input.is-ai.is-bad{border-color:var(--au-danger)}
+/* the progress bar: translated solid, AI drafts as a faint stretch after it */
+.tr-meter.has-ai{background-image:linear-gradient(90deg,var(--au-meter) var(--v),transparent var(--v)),linear-gradient(90deg,transparent var(--v),color-mix(in srgb,var(--powder-deep) 40%,transparent) var(--v),color-mix(in srgb,var(--powder-deep) 40%,transparent) var(--va),transparent var(--va))}
+.au .vm-spots>.vm-spot.is-ai{border-color:color-mix(in srgb,var(--powder-deep) 70%,transparent)}
+.vm.is-preview .vm-pi.is-ai .vm-text{opacity:.72}
+.vm-li.is-ai .vm-li-tr{color:var(--mute)}
+.vm-li-ai{grid-column:2;grid-row:1/3;align-self:center;font:500 10px/1.2 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--powder-deep)}
+.tr-land .tr-land-ai.tr-land-aidraft{color:var(--powder-deep)}
+@media (max-width:860px){
+  .au .tr-ai-accept{min-height:32px;padding:0 12px;display:inline-flex;align-items:center}
+  .tr-land .tr-land-ai{grid-row:4}
+  .tr-land .tr-land-ai.tr-land-aidraft{grid-row:3}
+}
+@media (max-width:400px){.tr-pct-ai{display:none}}
