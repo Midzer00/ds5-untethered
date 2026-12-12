@@ -1050,11 +1050,12 @@
     var ghTag = h('span', 'au-tag tr-changed', { text: T.ghChanged, hidden: true });
     var tabTag = h('span', 'au-tag tr-changed', { text: T.otherTab, hidden: true });
     // An AI suggestion: its label and Accept, which keeps the text as the volunteer's own
-    var aiTag = h('span', 'au-tag tr-changed tr-ai-tag', { text: T.aiTag, hidden: true });
+    var aiTag = h('span', 'au-tag tr-changed tr-ai-tag', { text: T.aiTagRow, hidden: true });
     var aiAccept = h('button', 'tr-ai-accept', { type: 'button', 'data-ai-accept': k, 'aria-label': T.aiAcceptLabel(k), text: T.aiAccept, hidden: true });
     var left = h('div', 'tr-src', null, [
-      h('div', 'tr-key', null, [h('span', 'tr-keytext', { text: k }), tag, ghTag, tabTag, aiTag, aiAccept]),
-      h('p', 'tr-en', { lang: 'en', text: en })
+      h('div', 'tr-key', null, [h('span', 'tr-lab tr-lab-key', { text: T.chipKey }), h('span', 'tr-keytext', { text: k }), tag, ghTag, tabTag]),
+      // the editor shows the English as a read-only panel; in the List it is the left column as before
+      h('div', 'tr-orig', null, [h('p', 'tr-lab tr-lab-en', { text: T.labOriginal }), h('p', 'tr-en', { lang: 'en', text: en })])
     ]);
     if (k === '@name') left.append(h('p', 'au-caption tr-note', { text: T.nameHint }));
     var chips = chipsFor(en);
@@ -1080,8 +1081,13 @@
     ta.value = v == null ? '' : v;
     if (growByJs) ta.rows = Math.max(1, Math.min(12, Math.ceil(Math.max(C.charLength(ta.value), C.charLength(en)) / 55)));
     var warns = h('div', 'tr-warns');
-    var row = h('div', 'tr-row', { 'data-key': k }, [left, h('div', 'tr-dst', null, [ta, warns])]);
-    var rec = { el: row, ta: ta, warns: warns, tag: tag, ghTag: ghTag, ghNote: ghNote, tabTag: tabTag, aiTag: aiTag, aiAccept: aiAccept, remote: false, key: k, seen: seen };
+    // over the text box: the language it is in, and for an AI suggestion its label and Accept
+    var dstHead = h('div', 'tr-dst-head', null, [
+      h('span', 'tr-lab tr-lab-lang', { text: T.labTranslation(langName(S.code)) }),
+      h('span', 'tr-dst-ai', null, [aiTag, aiAccept])
+    ]);
+    var row = h('div', 'tr-row', { 'data-key': k }, [left, h('div', 'tr-dst', null, [dstHead, ta, warns])]);
+    var rec = { el: row, ta: ta, warns: warns, dstHead: dstHead, tag: tag, ghTag: ghTag, ghNote: ghNote, tabTag: tabTag, aiTag: aiTag, aiAccept: aiAccept, remote: false, key: k, seen: seen };
     refreshRow(rec);
     fillSeen(rec);
     return rec;
@@ -1111,6 +1117,7 @@
     // the field still holds the untouched AI suggestion: marked, not counted, not in any file until accepted or edited
     var a = aiText(k), isAi = a !== undefined && text === a;
     rec.aiTag.hidden = rec.aiAccept.hidden = !isAi;
+    rec.dstHead.classList.toggle('has-ai', isAi);
     rec.ta.classList.toggle('is-ai', isAi);
     rec.el.classList.toggle('is-ai', isAi);
     var r = C.validate(S.en[k], text, S.code);
@@ -1155,10 +1162,16 @@
     ta.style.height = (ta.scrollHeight + 2) + 'px';
   }
 
-  function bindRowEvents(box) {
-  box.addEventListener('input', function (e) {
-    var ta = e.target;
-    if (!ta.classList || !ta.classList.contains('tr-input')) return;
+  // The screens' quick Accept: the same as the row's Accept, also for a row that is not on the page right now
+  function quickAcceptAi(k) {
+    var rec = getRow(k), a = aiText(k);
+    if (!S.store || a === undefined) return;
+    if (rec.el.isConnected) { acceptAi(k); return; }
+    rec.ta.value = a;
+    rowInput(rec.ta);
+  }
+
+  function rowInput(ta) {
     var k = ta.getAttribute('data-key');
     if (!S.store) return;
     // stored at once, one entry per string; this tab's latest typing wins over a change from another tab.
@@ -1175,6 +1188,13 @@
     updateProgress();
     updateSubbar();
     visualInput(k);
+  }
+
+  function bindRowEvents(box) {
+  box.addEventListener('input', function (e) {
+    var ta = e.target;
+    if (!ta.classList || !ta.classList.contains('tr-input')) return;
+    rowInput(ta);
   });
   // A string another tab changed while this field had the caret: take that text once the field is left
   box.addEventListener('focusout', function (e) {
@@ -1785,6 +1805,9 @@
   var img = h('img', 'vm-img', { alt: '', decoding: 'async', loading: 'lazy', draggable: 'false' });
   var paint = h('div', 'vm-paint', { 'aria-hidden': 'true' });
   var spots = h('div', 'vm-spots', { role: 'group' });
+  // AI · Accept on the box being pointed at, focused or selected (touch: the first tap selects, so it shows then)
+  var aiQuick = h('button', 'vm-ai-quick', { type: 'button', hidden: true, html: '<span>' + T.aiTagShort + ' · ' + T.aiAccept + '</span>' });
+  var quick = { hover: -1, focus: -1, at: -1, timer: 0 };
   stage.append(img, paint, spots);
   padEl.append(stage);
   view.append(padEl);
@@ -1901,6 +1924,7 @@
     img.src = srcFor(shot, imgFull);
     spots.textContent = ''; paint.textContent = '';
     spotEls = []; paintEls = [];
+    quick.hover = quick.focus = quick.at = -1;
     spots.setAttribute('aria-label', shot.title);
     // smaller boxes sit on top, so where boxes overlap the smallest one wins
     var rank = shot.items.map(function (it, idx) { return idx; }).sort(function (a, b) {
@@ -1916,10 +1940,16 @@
       st.width = 'calc(' + pc(it.w / W) + ' + 6px)';
       st.height = 'calc(' + pc(it.h / H) + ' + 6px)';
       st.zIndex = zOf[idx];
-      b.append(h('span', 'vm-chip', { 'aria-hidden': 'true', text: it.key }));
+      // the key and its English, so the box says what it is without opening it
+      var enText = C.previewText(S.en[it.key] || '').replace(/\s*\n\s*/g, ' ');
+      b.append(h('span', 'vm-chip', { 'aria-hidden': 'true' }, [
+        h('span', 'vm-chip-lab', { text: T.chipKey }), h('span', 'vm-chip-key', { text: it.key }),
+        enText ? h('span', 'vm-chip-lab', { text: T.chipEnglish }) : null, enText ? h('span', 'vm-chip-en', { lang: 'en', text: enText }) : null
+      ]));
       spots.append(b);
       spotEls.push(b);
     });
+    spots.append(aiQuick);
     if (img.complete && img.naturalWidth && !patches[i]) onImage();
     shot.items.forEach(function (it, idx) { updateSpot(idx); });
     updateBar();
@@ -2134,7 +2164,74 @@
     else if (!bad && tab) tab.remove();
     b.setAttribute('aria-label', S.en[k] + ' · ' + (bad ? T.vmProblem : done ? T.vmTranslated : ai ? T.aiTag : T.filterUntranslated));
     paintItem(idx);
+    if (idx === quick.at) syncQuick();
   }
+
+  function syncQuick() {
+    var idx = quick.hover >= 0 ? quick.hover : quick.focus >= 0 ? quick.focus : VS.key != null ? VS.item : -1;
+    var b = spotEls[idx];
+    if (!b || !b.classList.contains('is-ai')) { quick.at = -1; aiQuick.hidden = true; return; }
+    var it = itemAt(idx), W = V.width, H = V.height, st = aiQuick.style;
+    // the key chip owns the top-left corner; the button sits on its side at the right, or across from it on a narrow box
+    quick.at = idx;
+    // right after its box in the tab order (moved only while it does not hold the focus)
+    if (b.nextSibling !== aiQuick && document.activeElement !== aiQuick) b.after(aiQuick);
+    aiQuick.hidden = false;
+    // when the chip (shown on hover and focus) and the button do not both fit along the box, the button goes across
+    var chip = b.querySelector('.vm-chip'), chipW = chip ? chip.offsetWidth : 0;
+    var boxW = b.getBoundingClientRect().width, chipBelow = b.classList.contains('chip-below');
+    var crowded = boxW < Math.max(140, chipW + aiQuick.offsetWidth + 12);
+    var below = crowded ? !chipBelow : chipBelow;
+    aiQuick.classList.toggle('is-below', below);
+    aiQuick.setAttribute('aria-label', T.aiAcceptLabel(it.key));
+    aiQuick.setAttribute('data-key', it.key);
+    // right-aligned to the box, or left-aligned when that would run off the screen's left edge
+    var start = (it.x + it.w) / W * spots.clientWidth + 5 < aiQuick.offsetWidth;
+    aiQuick.classList.toggle('is-start', start);
+    st.left = start ? 'calc(' + pc(it.x / W) + ' - 5px)' : 'calc(' + pc((it.x + it.w) / W) + ' + 5px)';
+    st.top = below ? 'calc(' + pc((it.y + it.h) / H) + ' + 8px)' : 'calc(' + pc(it.y / H) + ' - 8px)';
+  }
+  function setQuick(kind, idx) {
+    clearTimeout(quick.timer);
+    if (idx >= 0 || kind === 'focus') { quick[kind] = idx; syncQuick(); return; }
+    // leaving: a short grace so the pointer can travel to the button
+    quick.timer = setTimeout(function () { quick[kind] = -1; syncQuick(); }, 160);
+  }
+  spots.addEventListener('pointerover', function (e) {
+    if (e.pointerType !== 'mouse') return;
+    var b = e.target.closest('.vm-spot');
+    if (b) setQuick('hover', +b.getAttribute('data-i'));
+    else if (e.target.closest('.vm-ai-quick')) clearTimeout(quick.timer);
+  });
+  spots.addEventListener('pointerout', function (e) {
+    if (e.pointerType !== 'mouse') return;
+    var to = e.relatedTarget;
+    if (to && to.closest && to.closest('.vm-spot, .vm-ai-quick')) return;
+    setQuick('hover', -1);
+  });
+  spots.addEventListener('focusin', function (e) {
+    var b = e.target.closest('.vm-spot');
+    if (b) setQuick('focus', +b.getAttribute('data-i'));
+  });
+  spots.addEventListener('focusout', function (e) {
+    var to = e.relatedTarget;
+    if (to && to.closest && to.closest('.vm-spot, .vm-ai-quick') && spots.contains(to)) return;
+    setQuick('focus', -1);
+  });
+  aiQuick.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+  aiQuick.addEventListener('click', function (e) {
+    e.stopPropagation();
+    var k = aiQuick.getAttribute('data-key'), idx = quick.at;
+    quickAcceptAi(k);
+    // nothing selected: the screen's text list is showing and keeps its place
+    if (VS.key == null) {
+      var keep = [listView, ed].map(function (el) { return el.scrollTop; });
+      renderEditor();
+      listView.scrollTop = keep[0]; ed.scrollTop = keep[1];
+    }
+    // keyboard: stay on the box that was accepted
+    if (e.detail === 0 && spotEls[idx]) spotEls[idx].focus({ preventScroll: true });
+  });
   function refreshSpots() { if (V && VS.built >= 0) curShot().items.forEach(function (it, idx) { updateSpot(idx); }); }
 
   (function waitForFont() {
@@ -2201,6 +2298,7 @@
       if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
     });
     vm.classList.toggle('has-sel', VS.key != null);
+    syncQuick();
   }
   function clearSelection() {
     VS.key = null; VS.item = -1;

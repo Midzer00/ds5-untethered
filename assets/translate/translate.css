@@ -587,6 +587,28 @@ a:hover{color:var(--powder-deep)}
 .vm-chip{display:none;position:absolute;left:-2px;bottom:calc(100% + 5px);padding:2px 8px;border-radius:10px;background:var(--raven-3);box-shadow:0 0 0 1px rgba(0,0,0,.5);color:var(--au-text);font:11px/1.35 var(--tr-mono);white-space:nowrap;pointer-events:none;z-index:2}
 .vm-spot.chip-below .vm-chip{bottom:auto;top:calc(100% + 5px)}
 .vm-spot:hover .vm-chip,.vm-spot:focus-visible .vm-chip{display:block}
+.vm-chip{max-width:420px;overflow:hidden;text-overflow:ellipsis}
+.vm-chip-lab{margin-right:6px;color:var(--dim);font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+.vm-chip-lab~.vm-chip-lab{margin-left:12px}
+.vm-chip-key{color:var(--mute)}
+.vm-chip-en{color:var(--au-text)}
+/* an unreviewed AI draft: the same dashed powder edge as its text box in the list */
+.au .vm-spots>.vm-spot.is-ai:not(.is-bad){border:1px dashed color-mix(in srgb,var(--powder-deep) 80%,transparent);background:color-mix(in srgb,var(--powder) 6%,transparent);box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.au .vm-spots>.vm-spot.is-ai:not(.is-bad):hover{border-color:var(--powder);background:color-mix(in srgb,var(--powder) 12%,transparent)}
+.vm.is-preview .vm-spots>.vm-spot.is-ai:not(.is-bad):not(:hover){border-color:color-mix(in srgb,var(--powder-deep) 45%,transparent);background:transparent}
+.au .vm-spots>.vm-ai-quick{position:absolute;z-index:9001;display:inline-flex;align-items:center;height:22px;padding:0 9px;border:1px solid var(--powder-deep);border-radius:999px;background:var(--raven-3);color:var(--powder);font:600 11px/1 var(--tr-mono);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;cursor:pointer;--qx:-100%;--qy:-100%;transform:translate(var(--qx),var(--qy));box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+.au .vm-spots>.vm-ai-quick.is-below{--qy:0%}
+.au .vm-spots>.vm-ai-quick.is-start{--qx:0%}
+.au .vm-spots>.vm-ai-quick[hidden]{display:none}
+/* bridges the gap to the box so the pointer can travel to it */
+.vm-ai-quick::before{content:"";position:absolute;left:0;right:0;top:100%;height:9px}
+.vm-ai-quick.is-below::before{top:auto;bottom:100%}
+.au .vm-spots>.vm-ai-quick:hover{background:var(--powder);border-color:var(--powder);color:var(--raven)}
+.au .vm-spots>.vm-ai-quick:active{background:var(--powder-deep);border-color:var(--powder-deep);color:var(--raven);transform:translate(var(--qx),calc(var(--qy) + 1px))}
+@media (pointer:coarse){
+  .au .vm-spots>.vm-ai-quick{height:28px;padding:0 12px}
+  .vm-ai-quick::after{content:"";position:absolute;inset:-8px}
+}
 .vm-tab{position:absolute;top:-10px;right:-10px;display:grid;place-items:center;width:18px;height:18px;border-radius:10px;background:var(--raven);border:1px solid var(--au-danger);pointer-events:none}
 .vm-tab .au-ic{width:12px;height:12px;color:var(--au-danger);stroke-width:2.2}
 
@@ -617,11 +639,14 @@ a:hover{color:var(--powder-deep)}
    seen comes last, under a hairline. The row's two columns dissolve into one ordered stack. */
 .vm-ed .tr-row{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:12px 0 0}
 .vm-ed .tr-src{display:contents}
-.vm-ed .tr-key{order:1;margin:0 0 -8px}
-.vm-ed .tr-en{order:2;font-size:15px;line-height:1.5}
+.vm-ed .tr-key{order:1;margin:0 0 -4px}
+.vm-ed .tr-key .tr-keytext{font-size:11px;color:var(--dim)}
+.vm-ed .tr-orig{order:2;padding:10px 12px;border-radius:10px;background:var(--raven-3)}
+.vm-ed .tr-lab-en{margin:0 0 4px}
+.vm-ed .tr-en{font-size:15px;font-weight:500;line-height:1.5}
 .vm-ed .tr-phs{order:3;margin:0}
 .vm-ed .tr-note{order:4;margin:0!important}
-.vm-ed .tr-dst{order:5}
+.vm-ed .tr-dst{order:5;margin-top:2px}
 .vm-ed .tr-seen{order:6;margin:4px 0 0;padding-top:12px;border-top:1px solid var(--au-hairline)}
 .vm-ed .tr-show-on{display:none}
 .vm-fit{display:flex;flex-direction:column;gap:4px;margin-top:8px}
@@ -678,6 +703,7 @@ a:hover{color:var(--powder-deep)}
   .vm-ed.is-open .vm-sh-text{visibility:hidden}
   /* at Fit the boxes stay out of the screenshot's way; a problem and the selection still show */
   .au .vm.is-fit .vm-spots>.vm-spot:not(.is-bad):not(.is-sel):not(:focus-visible){border-color:transparent;box-shadow:none}
+  .au .vm.is-fit .vm-spots>.vm-spot.is-ai:not(.is-bad):not(.is-sel){border-color:color-mix(in srgb,var(--powder-deep) 80%,transparent);background:transparent}
   .vm-sh .vm-next{flex:none;padding:0 12px}
   .vm-ed:not(.is-open) .vm-ed-body{visibility:hidden}
   .vm-ed-body{padding:4px 16px calc(16px + env(safe-area-inset-bottom))}
@@ -732,3 +758,20 @@ a:hover{color:var(--powder-deep)}
   .tr-land .tr-land-ai.tr-land-aidraft{grid-row:3}
 }
 @media (max-width:400px){.tr-pct-ai{display:none}}
+
+/* Labels: what each line of the one-string editor is. The List view's columns say it already. */
+.tr-lab{display:none;margin:0;font:500 10.5px/1.4 var(--tr-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.vm-ed .tr-lab{display:block}
+.vm-ed .tr-lab-key{display:inline;font-size:10px}
+.vm-ed .tr-lab-lang{color:var(--powder)}
+.vm-ed .tr-input{padding:10px 12px;border-color:color-mix(in srgb,var(--paper) 14%,transparent)}
+.vm-ed .tr-input:focus{border-color:var(--au-accent)}
+/* List: the line beside the key on every row, so the English and the text box still start level */
+.tr-dst-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:17px;margin-bottom:4px}
+.vm-ed .tr-dst-head{align-items:baseline;min-height:0;margin-bottom:6px}
+/* the label is never cut; when the line is short, the AI tag and Accept drop below it on the right */
+.vm-ed .tr-dst-head{flex-wrap:wrap;row-gap:6px}
+.vm-ed .tr-lab-lang{min-width:0;white-space:nowrap}
+.tr-dst-ai{display:flex;align-items:baseline;gap:8px;flex:none;margin-left:auto}
+.tr-dst-ai .tr-ai-tag[hidden],.tr-dst-ai .tr-ai-accept[hidden]{display:none}
+.au .tr-dst-head .tr-ai-accept{border-color:var(--powder-deep)}

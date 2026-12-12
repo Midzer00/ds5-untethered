@@ -52,6 +52,7 @@ window.TrStrings = {
     filterAi: 'AI Draft',
     aiTag: 'AI Draft · Needs Review',
     aiTagShort: 'AI',
+    aiTagRow: 'AI Draft',
     aiAccept: 'Accept',
     aiAcceptLabel: function (key) { return 'Accept the AI draft of ' + key; },
     aiCount: function (n) { return n + ' AI Draft'; },
@@ -272,6 +273,12 @@ window.TrStrings = {
     vmApprox: 'Preview is approximate.',
     vmNoPreview: 'No preview for this text',
     vmTranslated: 'Translated',
+    // the chip on a box: what each part is
+    chipKey: 'Key',
+    chipEnglish: 'English',
+    // the one-string editor: which line is the source and which is the volunteer's text
+    labOriginal: 'Original · English',
+    labTranslation: function (lang) { return 'Translation · ' + lang; },
     vmProblem: 'Has a Problem',
     vmEditor: 'Editor',
     vmPosition: function (i, n) { return i + ' of ' + n; },
