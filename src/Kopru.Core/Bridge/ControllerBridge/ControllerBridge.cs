@@ -26,7 +26,7 @@ public sealed partial class ControllerBridge : IDisposable
 
 	// The game's speaker channels (1-2) silent for longer than this: speaker audio stops, so the controller stream goes
 	// back from 0x36 to plain haptics (0x32) once the buffered speaker audio has played.
-	public const int SpeakerTailMs = 200;
+	public const int SpeakerTailMs = 2000;
 	// Speaker samples quieter than this (16-bit) count as silence: games stream digital zeros or near-zero dither.
 	public const int SpeakerSilenceThreshold = 32;
 	public const int SpeakerTailFrames = Audio.SpeakerAudioSender.InputRate * SpeakerTailMs / 1000;

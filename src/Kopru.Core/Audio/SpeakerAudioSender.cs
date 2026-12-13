@@ -4,16 +4,17 @@ using System.Runtime.InteropServices;
 
 namespace Kopru.Core.Audio;
 
-// Stereo linear-interpolation resampler for 16-bit audio with state kept across calls. The controller takes one 480-sample
-// Opus frame per 10.67 ms report, i.e. 45 000 samples/s, so the game's 48 kHz audio is resampled 512 -> 480.
-// Output samples lie between two input samples, so they never leave the input's range (no overshoot, no clipping).
+// Stereo 4-tap Catmull-Rom cubic resampler for 16-bit audio with state kept across calls. The controller takes one
+// 480-sample Opus frame per 10.67 ms report, i.e. 45 000 samples/s, so the game's 48 kHz audio is resampled 512 -> 480.
 public sealed class StereoResampler(int inputRate, int outputRate)
 {
 	private readonly double step = (double)inputRate / outputRate;
 
-	private double position; // of the next output sample, relative to the previous input sample
+	private double position; // of the next output sample in [0, 1) between l1 and l2
 
-	private short lastLeft, lastRight;
+	private short l0, l1, l2;
+	private short r0, r1, r2;
+	private int primed;
 
 	// Small rate correction: +0.01 makes 1 % fewer output samples (the buffer drains faster), -0.01 1 % more.
 	public double Trim { get; set; }
@@ -21,22 +22,40 @@ public sealed class StereoResampler(int inputRate, int outputRate)
 	public void Reset()
 	{
 		position = 0;
-		lastLeft = lastRight = 0;
+		l0 = l1 = l2 = 0;
+		r0 = r1 = r2 = 0;
+		primed = 0;
 	}
 
 	public void Process(short left, short right, Action<short, short> output)
 	{
+		if (primed == 0)
+		{
+			l0 = l1 = l2 = left;
+			r0 = r1 = r2 = right;
+			primed = 1;
+			return;
+		}
 		double advance = step * (1 + Trim);
-		// Output samples fall between the previous input (at 0) and this one (at 1).
 		while (position <= 1)
 		{
 			double t = position;
-			output((short)Math.Round(lastLeft + (left - lastLeft) * t), (short)Math.Round(lastRight + (right - lastRight) * t));
+			output(Cubic(l0, l1, l2, left, t), Cubic(r0, r1, r2, right, t));
 			position += advance;
 		}
 		position -= 1;
-		lastLeft = left;
-		lastRight = right;
+		l0 = l1; l1 = l2; l2 = left;
+		r0 = r1; r1 = r2; r2 = right;
+	}
+
+	private static short Cubic(short y0, short y1, short y2, short y3, double t)
+	{
+		double a0 = -0.5 * y0 + 1.5 * y1 - 1.5 * y2 + 0.5 * y3;
+		double a1 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+		double a2 = -0.5 * y0 + 0.5 * y2;
+		double a3 = y1;
+		double v = ((a0 * t + a1) * t + a2) * t + a3;
+		return (short)Math.Clamp(Math.Round(v), short.MinValue, short.MaxValue);
 	}
 }
 
@@ -323,6 +342,7 @@ public sealed class SpeakerAudioSender : IDisposable
 					return false;
 				}
 				playing = true;
+				fadeIn = FadeSamples;
 				level = count;
 			}
 			if (sending)
@@ -408,9 +428,30 @@ public sealed class SpeakerAudioSender : IDisposable
 		short right = BinaryPrimitives.ReadInt16LittleEndian(f[2..]);
 		if (!Headset)
 		{
-			left = right = (short)((left + right) / 2);
+			left = right = SoftClip((left + right) * 0.5);
+		}
+		else
+		{
+			left = SoftClip(left);
+			right = SoftClip(right);
 		}
 		resampler.Process(left, right, store);
+	}
+
+	// Soft-clip above 70% full scale with ~1.5 dB Opus headroom so sharp high notes (e.g. ocarina/menu chimes)
+	// cannot cause inter-sample peak clipping inside the controller's Opus decoder and hardware preamp.
+	private static short SoftClip(double sample)
+	{
+		const double knee = 22938.0; // 70% of 32767
+		const double ceil = 27850.0; // ~85% (-1.4 dBFS headroom for Opus)
+		const double span = ceil - knee;
+		double a = Math.Abs(sample);
+		if (a <= knee)
+		{
+			return (short)Math.Round(sample);
+		}
+		double y = knee + span * Math.Tanh((a - knee) / span);
+		return (short)Math.Round(Math.CopySign(Math.Min(ceil, y), sample));
 	}
 
 	private void Store(short left, short right)

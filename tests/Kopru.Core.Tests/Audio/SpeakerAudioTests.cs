@@ -64,7 +64,12 @@ public class SpeakerAudioTests
 		BluetoothReports.BuildHaptics(left, right, 5, 9, 0x20, haptics);
 
 		Assert.Equal(0x36, report[0]);
-		Assert.Equal(haptics.AsSpan(1, 76).ToArray(), report.AsSpan(1, 76).ToArray());
+		Assert.Equal(haptics.AsSpan(1, 4).ToArray(), report.AsSpan(1, 4).ToArray());
+		for (int i = 5; i <= 9; i++)
+		{
+			Assert.Equal(SpeakerReports.MinAudioBufferDepth, report[i]);
+		}
+		Assert.Equal(haptics.AsSpan(10, 67).ToArray(), report.AsSpan(10, 67).ToArray());
 		Assert.Equal(0x93, report[77]);
 		Assert.Equal(200, report[78]);
 		Assert.Equal(opus, report.AsSpan(79, 200).ToArray());
@@ -166,8 +171,9 @@ public class SpeakerAudioTests
 		Assert.All(opus, b => Assert.Equal(0xAB, b));
 		short[] frame = encoder.Frames[^1];
 		Assert.Equal(960, frame.Length);
-		Assert.Equal(1000, frame[100]);
-		Assert.Equal(1000, frame[101]);
+		Assert.Equal(0, frame[0]); // fades in on cold start
+		Assert.Equal(1000, frame[400]);
+		Assert.Equal(1000, frame[401]);
 
 		sender.Headset = true;
 		sender.Push(FourChannel(2048, _ => (2000, -2000, 500)));
@@ -222,7 +228,8 @@ public class SpeakerAudioTests
 			Assert.False(sender.TakeFrame(opus)); // a late USB burst is waited for
 		}
 		Assert.True(sender.TakeFrame(opus)); // nothing new arrived for a while: the sound goes out, faded and padded at its end
-		Assert.Equal(3000, encoder.Frames[^1][100]);
+		Assert.Equal(0, encoder.Frames[^1][0]); // cold-start fade-in
+		Assert.Equal(3000, encoder.Frames[^1][280]); // full level between fade-in and fade-out
 		Assert.Equal(0, encoder.Frames[^1][^1]);
 		Assert.False(sender.TakeFrame(opus));
 		Assert.Equal(0, sender.Underruns); // the end of a sound is not an underrun

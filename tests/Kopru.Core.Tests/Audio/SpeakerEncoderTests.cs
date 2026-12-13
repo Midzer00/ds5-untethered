@@ -252,7 +252,8 @@ public partial class BridgeTests
 			{
 				SendAudio(pad, sound);
 			}
-			for (int i = 0; i < 30; i++) // 300 ms of quiet: past the 200 ms tail
+			int quietChunks = ControllerBridge.SpeakerTailFrames / 480 + 10;
+			for (int i = 0; i < quietChunks; i++) // past the silence tail
 			{
 				SendAudio(pad, quiet);
 			}
@@ -298,13 +299,13 @@ public partial class BridgeTests
 
 		SendAudio(pad, HapticsConverterTests.Audio(480, ch1: HapticsConverterTests.Tone(440, 0.5)));
 		byte[] silence = HapticsConverterTests.Audio(480, ch3: HapticsConverterTests.Tone(100, 0.3));
-		for (int i = 0; i < 40; i++) // 400 ms of speaker silence (haptics keep going)
+		// The sound plus the configured silence tail (the chunk that crosses SpeakerTailFrames is still sent).
+		int tailChunks = ControllerBridge.SpeakerTailFrames / 480 + 1;
+		for (int i = 0; i < tailChunks + 20; i++) // past the silence tail (haptics keep going)
 		{
 			SendAudio(pad, silence);
 		}
 
-		// The sound plus 200 ms of tail (21 chunks of 10 ms: the one that crosses 200 ms is still sent).
-		int tailChunks = ControllerBridge.SpeakerTailFrames / 480 + 1;
 		Assert.Equal((1 + tailChunks) * 480 * 8, bridge.SpeakerBytes);
 		WaitUntil(() => link.Writes.Any(w => w[0] == SpeakerReports.ReportId));
 		WaitUntil(() => session.Speaker!.Buffered == 0);

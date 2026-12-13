@@ -144,7 +144,8 @@ public class SpeakerClockTests
 				Assert.InRange(Math.Abs(f[i] - f[i - 2]), 0, 3000);
 			}
 		}
-		Assert.InRange(peak, 32000, 32767);
+		// Soft-clipping caps full-scale input around ~85% (~-1.4 dBFS) to leave headroom for Opus decoding.
+		Assert.InRange(peak, 26500, 28000);
 	}
 
 	[Fact]
@@ -166,9 +167,10 @@ public class SpeakerClockTests
 		}
 		while (output[^1] != 0);
 		Assert.Equal(0, sender.Underruns); // counted once more audio arrives
-		AssertNoStep(output.Skip(1).ToList()); // (the resampler's very first sample starts from silence)
+		AssertNoStep(output);
+		Assert.Equal(0, output[0]);
+		Assert.Equal(10000, output[SpeakerAudioSender.FadeSamples + 10]);
 		Assert.Equal(0, output[^1]);
-		Assert.Equal(10000, output[1]);
 
 		// The sound resumes: it builds its cushion again and fades in.
 		sender.Push(Dc(2800));
