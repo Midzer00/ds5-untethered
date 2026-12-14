@@ -757,7 +757,9 @@ a:hover{color:var(--powder-deep)}
   .tr-land .tr-land-ai{grid-row:4}
   .tr-land .tr-land-ai.tr-land-aidraft{grid-row:3}
 }
-@media (max-width:400px){.tr-pct-ai{display:none}}
+/* phones: the language name keeps its room; the AI share and the code drop out (the meter and the list still show them) */
+@media (max-width:560px){.tr-pct-ai,.tr-lc-code{display:none}}
+@media (max-width:440px){.tr-lang-combo .au-combo>.au-ic.sm{display:none}.tr-r1{gap:4px}.tr-draft-btn .au-chev{display:none}.au .tr-draft-btn{padding:0 6px}.au .tr-mode>button{padding:0 9px}}
 
 /* Labels: what each line of the one-string editor is. The List view's columns say it already. */
 .tr-lab{display:none;margin:0;font:500 10.5px/1.4 var(--tr-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
