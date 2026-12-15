@@ -1,6 +1,7 @@
 # Keeps the download and star counts under the hero pills of ds5untethered.com, and the release version in the hero
 # line and the JSON-LD softwareVersion, current.
-# Every two hours (and when a release is published) it reads the counts from the GitHub API, writes them into the two home
+# On every new star, when a release is published and twice an hour (GitHub skips many scheduled runs) it reads
+# the counts from the GitHub API, writes them into the two home
 # pages on gh-pages with the same markup as site/tools/stamp_counts.py, and commits only when the shown text changes
 # ("1.4k" moves every 100 downloads; stars are exact below 1,000). Visitors make no request: the numbers are in the HTML.
 #
@@ -10,7 +11,9 @@ name: Site counts
 
 on:
   schedule:
-    - cron: "17 */2 * * *"
+    - cron: "7,37 * * * *"
+  watch:
+    types: [started]
   release:
     types: [published]
   workflow_dispatch:
