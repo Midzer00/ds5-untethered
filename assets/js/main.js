@@ -10,6 +10,7 @@ import { mouseScene } from './scene-mouse.js';
 import { featuresScene } from './scene-features.js';
 import { profilesScene } from './scene-profiles.js';
 import { initDownload } from './download.js';
+import { initNews } from './news.js';
 
 const M = await loadManifest();
 await loadUi();
@@ -26,5 +27,6 @@ profilesScene(document.getElementById('profiles'));
 initOsd();
 initDownload();
 engine.start();
+initNews();
 heroFilm(M);
 document.documentElement.classList.add('ready');

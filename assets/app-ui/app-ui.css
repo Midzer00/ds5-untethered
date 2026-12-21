@@ -29,7 +29,7 @@
 /* Buttons */
 .au-btn{display:inline-flex;align-items:center;gap:8px;height:var(--au-control-height);padding:0 14px;border:1px solid transparent;border-radius:var(--au-radius-control);background:var(--au-quiet-fill);font-size:13px;white-space:nowrap;cursor:pointer}
 .au-btn:hover{background:var(--au-quiet-fill-hover)}
-.au-btn:active{background:var(--au-quiet-fill-pressed)}
+.au-btn:active,.au-btn.is-pressed{background:var(--au-quiet-fill-pressed)}
 .au-btn.lg{height:var(--au-control-height-large)}
 .au-btn.primary{background:var(--au-accent-fill);color:#fff;font-size:13.5px;font-weight:600}
 .au-btn.primary .au-ic{color:#fff}

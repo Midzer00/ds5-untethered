@@ -2,6 +2,7 @@
 import { base } from './assets.js';
 import { root, sstep, cine } from './core.js';
 import { filmTime } from './fx.js';
+import { newsLid } from './news.js';
 
 const DEFAULTS = { release: 0.6, igniteStart: 0.6, igniteEnd: 0.8 };
 // Where the controller rests in the film's frame: centre x, centre y and width as fractions of the frame (manifest: settleBox).
@@ -45,13 +46,14 @@ export async function heroFilm(M) {
   // Phones: the stack (name, line, release, pills) keeps its full size and ends clear of the bottom strip. When it does not fit
   // under the controller, the film rises and shrinks (to FILM_MIN), then the stack's gaps close and the film may shrink to
   // FILM_LAST; only then does the hero grow past the screen. Returns the stack's top.
-  const fitPhone = (top0, bottom, room) => {
-    const ceil = Math.min(top0, (osdTop ? osdTop.getBoundingClientRect().bottom : 52) + 8), size = bottom - top0;
+  // lid: the What's new strip's lower edge (news.js); the controller then starts below it, moving down if it must.
+  const fitPhone = (top0, bottom, room, lid = 0) => {
+    const ceil = Math.max(Math.min(top0, osdEdge() + 8), lid), size = bottom - top0;
     // Where the controller's lower edge can go: k is its scale, end its new lower edge.
     const film = kmin => {
       const t = room - stack.offsetHeight - 28;
-      if (t >= bottom) return { k: 1, y: 0, end: bottom };
-      if (t - size >= ceil) return { k: 1, y: t - bottom, end: t };
+      if (t >= bottom && top0 >= ceil) return { k: 1, y: 0, end: bottom };
+      if (t - size >= ceil) { const y = top0 < ceil ? ceil - top0 : t - bottom; return { k: 1, y, end: bottom + y }; }
       const k = Math.max(kmin, (t - ceil) / size);
       return { k, y: ceil - top0, end: ceil + k * size };
     };
@@ -63,10 +65,13 @@ export async function heroFilm(M) {
       home.style.setProperty('--film-y', `${f.y.toFixed(1)}px`);
       home.style.setProperty('--film-k', f.k.toFixed(4));
     }
+    filmTop = top0 + f.y;
     const top = f.end + 28;
     extra = Math.max(0, Math.ceil(top + stack.offsetHeight - room));
     return top;
   };
+  const osdEdge = () => (osdTop ? osdTop.getBoundingClientRect().bottom : 52);
+  let filmTop = 0;
   // Phones: the stack also ends at least 12 px above the strip, however tall its text makes it.
   const roomFor = vh => {
     if (!phone.matches || !osdLow) return vh - 72;
@@ -82,6 +87,8 @@ export async function heroFilm(M) {
     const s = (getComputedStyle(video).objectFit === 'contain' ? Math.min : Math.max)(vw / fw, vh / fh), oy = (vh - fh * s) / 2;
     const [, cy, w] = set.settleBox || SETTLE_BOX[key], bottom = oy + (cy * fh + (w * fw * CTRL_ASPECT) / 2) * s;
     // The stack (name, buttons, hint) clears the controller and ends above the bottom OSD; if the screen is too short the hint's line goes first.
+    const top0 = bottom - w * fw * CTRL_ASPECT * s, right = vw / 2 + (w * fw * s) / 2;
+    filmTop = top0;
     const want = bottom + Math.max(52, vh * 0.06), room = roomFor(vh);
     let top = Math.min(want, room - stack.offsetHeight);
     if (top < bottom + 28) {
@@ -89,7 +96,13 @@ export async function heroFilm(M) {
       // Desktop: the hint may reach into the strip's empty middle, as before. Phones: the pills span the strip, so they must clear it.
       if (!phone.matches) top = Math.max(bottom + 28, room - stack.offsetHeight);
       else if (bottom + 28 + stack.offsetHeight <= room) top = bottom + 28;
-      else top = fitPhone(oy + (cy * fh - (w * fw * CTRL_ASPECT) / 2) * s, bottom, room);
+      else top = fitPhone(top0, bottom, room);
+    }
+    // The What's new note picks its place from this layout; a strip above the controller needs the film to start under it.
+    const lid = newsLid({ key, vw, top0, bottom, right, top, osd: osdEdge() });
+    if (lid > filmTop) {
+      extra = 0; home.classList.remove('lift', 'squeeze'); home.classList.add('tight');
+      top = fitPhone(top0, bottom, room, lid);
     }
     home.style.setProperty('--title-top', `${Math.round(top)}px`);
     if (extra !== was) { home.classList.toggle('grow', extra > 0); if (extra) home.style.height = `calc(max(100svh, 560px) + ${extra}px)`; else home.style.removeProperty('height'); }

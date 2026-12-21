@@ -15,14 +15,17 @@ export function initOsd() {
   // Geometry is read when it changes (ResizeObserver runs after layout), so scrolling itself never forces a layout.
   const top = e => { let y = 0; for (let n = e; n; n = n.offsetParent) y += n.offsetTop; return y; };
   const measure = () => { homeH = home.offsetHeight; tops = secs.map(top); };
-  const show = t => { if (code.textContent !== t) code.textContent = t; };
+  // The number and the section label are separate nodes, so narrower screens can hide the label (site.css .osd-sec).
+  const num = document.createTextNode(film), sec = document.createElement('span');
+  sec.className = 'osd-sec'; code.replaceChildren(num, sec);
+  const show = (t, l = '') => { if (num.data !== t) num.data = t; if (sec.textContent !== l) sec.textContent = l; };
   const where = () => {
     pending = false;
     const y = scrollY; inHero = y < homeH * 0.5;
     if ((y > 4) !== past) { past = y > 4; root.classList.toggle('past-hero', past); } // the fades cover anything that scrolls under the OSD, from the first pixel
     if (inHero) { show(film); return; }
     let i = 0; tops.forEach((t, n) => { if (t - y <= innerHeight * 0.45) i = n; });
-    show(`${two(i + 1)} ${secs[i].dataset.osd}`);
+    show(two(i + 1), ` ${secs[i].dataset.osd}`);
   };
   showFilmTime = t => {
     const s = Math.floor(t);

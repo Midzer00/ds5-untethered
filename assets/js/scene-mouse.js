@@ -1,13 +1,13 @@
 // Mouse Mode: a live copy of the app's whole Overview window on the TV beside the controller. A short timeline (about 12 s)
 // loops while the section is in view: the TV shows the whole window and zooms toward the part each step is about; the pointer
-// goes to the real elements, the Profile picker really opens and Back To Game is pressed. The window is only shown, never
+// goes to the real elements, the Profile picker really opens and Switch To Game Mode is pressed. The window is only shown, never
 // used: visitors cannot point at it, click it or tab into it, so only the step and Play/Pause buttons change the demo.
 import { base, quadMatrix, quadPixels } from './assets.js';
 import { Overlay, Masks, glow } from './stage.js';
 import { clamp, lerp, sstep, pulse, cine, col } from './core.js';
 import { overviewWindow, toast as makeToast } from './app-ui.js';
 
-// Step lengths in seconds: in game, short ø press, touchpad, a press is a click, profile, Back To Game, ø + Options.
+// Step lengths in seconds: in game, short ø press, touchpad, a press is a click, profile, Switch To Game Mode, ø + Options.
 // Steps after the first run 25 % slower than their timings below (STRETCH); the road opens the loop in 1 s.
 const STRETCH = 1.25, DUR = [1.0, ...[1.8, 1.8, 1.2, 1.6, 2.0, 2.9].map(d => d * STRETCH)], START = DUR.reduce((a, d, i) => [...a, a[i] + d], [0]), LEN = START[DUR.length], LOOP_PAUSE = 0.8;
 const TOAST_SCALE = 0.8, W = 800, APP_W = 1280, APP_H = 720, ZOOM = 1.8, ZOOM_PHONE = 2.73, OPTIONS = [0.757, 0.319]; // Options button on the stage picture

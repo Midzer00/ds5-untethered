@@ -137,7 +137,7 @@ const cardHead = (iconName, title, note) => h('div', 'au-card-head', { style: 'm
 
 // ---- Overview: header, Quick Settings, toast ------------------------------------------------------------------------------
 export function overview() {
-  const back = h('button', 'au-btn lg primary', { type: 'button', 'data-au': 'back' }, [icon('Back'), T('backToGame')]);
+  const back = h('button', 'au-btn lg', { type: 'button', 'data-au': 'back' }, [icon('Gamepad', 'accent'), T('backToGame')]);
   const head = h('div', 'au-head', {}, [
     h('div', 'au-head-title', {}, [h('span', 'au-h1', {}, T('overview')), h('span', 'au-body', {}, T('running'))]),
     back,
@@ -266,7 +266,7 @@ const meter = (label, pct, cls = '') => h('div', 'au-meterrow', {}, [h('span', '
 
 export function overviewWindow(base) {
   const O = overview();
-  const navKeys = [['Overview', 'navOverview'], ['SupportedGames', 'navGames'], ['Haptics', 'navHaptics'], ['Controller', 'navController'], ['Light', 'navLight'], ['Settings', 'navSettings']];
+  const navKeys = [['Overview', 'navOverview'], ['SupportedGames', 'navGames'], ['Controller', 'navController'], ['Light', 'navLight'], ['Settings', 'navSettings']];
   const nav = h('div', 'au-nav', {}, navKeys.map(([ic, k], i) => still(h('div', `au-navitem${i ? '' : ' sel'}`, {}, [icon(NAV[ic] || ic), h('span', '', {}, T(k))]))));
   const side = h('aside', 'au-side', {}, [
     h('img', 'au-logo', { src: `${base}app-ui/img/logo.webp`, alt: '' }),
