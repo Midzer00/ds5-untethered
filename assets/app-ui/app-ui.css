@@ -246,3 +246,90 @@
 .au-toast-head{padding-right:26px}
 .au-toast-head .au-toast-name{flex:none}
 .au-toast-x{position:absolute;right:16px;top:9px;margin:0}
+
+/* The Overview window of 0.2.8: 1280 x 720 app px, measured against the app's own picture (assets/app/<lang>/overview-mouse-028.webp).
+   The .au-overview rules above are the older window, still drawn by /tr/sunum/. */
+.au-now{display:grid;grid-template-columns:272px 1px minmax(0,1fr);width:1280px;height:720px;overflow:hidden;--au-level:#57a7f9}
+.au.au-now{width:1280px;padding:0} /* over site.css's .tv-app, which leaves room around a single card */
+.au-now .au-logo{width:146px;height:97px;margin:15px auto 0}
+.au-now .au-nav{grid-auto-rows:69px;margin:7px 14px 0}
+.au-now .au-navitem.sel{box-shadow:inset 0 0 0 1px var(--au-hairline)}
+.au-now .au-dev{gap:0;height:173px;padding:12px 14px 0}
+.au-now .au-pills{margin-bottom:11px}
+.au-now .au-dev-art{height:41px}
+.au-now .au-dev-name{gap:8px;margin-top:2px}
+.au-now .au-dev-name .au-ic{width:20px;height:20px}
+.au-now .au-dev-top .au-dev-row{margin-top:1px;font-size:var(--au-font-body)}
+.au-now .au-dev-link{display:flex;align-items:center;gap:4px;height:20px;margin-top:8px;color:var(--au-text-secondary);font-size:var(--au-font-caption)}
+.au-now .au-dev>.au-divider{margin:9px 0 8px}
+.au-now .au-dev>.au-dev-row{height:20px;margin-bottom:3px}
+.au-now .au-content{padding:62px 32px 0}
+.au-now .au-head{height:40px;margin-bottom:13px}
+.au-now .au-head-title{gap:3px;align-self:flex-start;margin-top:-2px}
+.au-now .au-btn.lg{border-color:var(--au-hairline)}
+.au-now .au-cards{display:grid;grid-template-columns:441px 486px;grid-template-rows:135px 428px;gap:13px 16px}
+
+/* The controller, and the free place beside it */
+.au-now .au-hero{display:grid;grid-template-columns:160px minmax(0,1fr);grid-template-rows:77px 20px;column-gap:13px;row-gap:5px;padding:16px 20px}
+.au-hero-art{justify-self:center;width:115px;height:76px;object-fit:contain}
+.au-hero-text{align-self:center}
+.au-hero-name{font-size:22px;font-weight:600;line-height:27px}
+.au-hero-text .au-dev-row{margin:1px 0 1px;font-size:var(--au-font-body);color:var(--au-text-secondary)}
+.au-hero-sees{font-weight:600;color:var(--au-text-secondary);white-space:nowrap}
+.au-hero-link{grid-column:1/-1;display:flex;align-items:center;gap:6px;font-weight:600}
+.au-slot{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:var(--au-muted);font-size:var(--au-font-caption);line-height:14.5px;text-align:center}
+.au-slot>.au-ic,.au-slot>span{opacity:.7}
+.au-slot>span{width:230px}
+.au-slot-edge{position:absolute;inset:0;width:100%;height:100%}
+.au-slot-edge rect{fill:none;stroke:rgba(255,255,255,.2);stroke-dasharray:6 5}
+
+/* The delay with the link's quality, the chart, and the sound part */
+.au-now-live{padding:16px 20px}
+.au-delay{display:flex;justify-content:space-between;height:78px;padding-top:12px}
+.au-delay>div:first-child{padding-top:6px}
+.au-delay-num{font-size:26px;font-weight:600;line-height:32px}
+.au-delay .au-caption{white-space:nowrap}
+.au-quality{width:76px;text-align:center;font-weight:600;color:var(--au-indicator-on)}
+.au-quality>span{display:block;margin-top:1px}
+.au-gauge{display:block;width:76px;height:41px;fill:none;stroke:currentColor;stroke-width:5;stroke-linecap:round}
+.au-chart{position:relative;height:129px;border-bottom:1px solid var(--au-hairline)}
+.au-now .au-graph{position:absolute;inset:auto 0 16px;width:100%;height:105px}
+.au-now .au-graph .g-l{stroke:rgba(255,255,255,.12)}
+.au-now .au-graph .g-f{fill:rgba(79,168,119,.16)}
+.au-now .au-graph .g-w{stroke:var(--au-indicator-on);stroke-width:1.6;stroke-linejoin:round}
+.au-now .au-graph .g-t{stroke:rgba(255,255,255,.42)}
+.au-chart-top{position:absolute;right:2px;top:3px;font-size:10.5px;color:var(--au-muted)}
+.au-sound{display:grid;grid-template-columns:minmax(0,1fr) 36px;gap:12px;margin-top:13px}
+.au-levels{display:grid;gap:6px}
+.au-levelrow{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;align-items:center;height:28px}
+.au-lvl-icon,.au-mixer{display:grid;place-items:center;border:1px solid var(--au-hairline);border-radius:var(--au-radius-control);background:var(--au-quiet-fill)}
+.au-lvl-icon{height:28px}
+.au-level{display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:8px;align-items:center}
+.au-level.stepped{grid-template-columns:24px minmax(0,1fr) 24px 51px;gap:6px}
+.au-level.stepped>.au-ic{justify-self:center}
+.au-lvl{position:relative;height:16px}
+.au-lvl::before,.au-lvl-fill{content:"";position:absolute;left:0;top:6px;height:4px;border-radius:2px}
+.au-lvl::before{width:100%;background:rgba(255,255,255,.125)}
+.au-lvl-fill{width:calc(8px + var(--p)*(100% - 16px));background:var(--au-level);transition:width .35s}
+.au-lvl-thumb{position:absolute;left:calc(var(--p)*(100% - 16px));top:0;width:16px;height:16px;border:2px solid var(--au-level);border-radius:50%;background:#fff;transition:left .35s}
+.au-lvl-val{text-align:right;color:var(--au-text-secondary);font-variant-numeric:tabular-nums}
+.au-devices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.au-now .au-combo{padding:0 7px 0 11px}
+.au-now .au-combo>.au-chev path{stroke-width:2.1}
+.au-now .au-devices .au-combo{gap:6px;padding-left:8px}
+.au-micline{display:grid;grid-template-columns:auto minmax(0,1fr) 32px;gap:8px;align-items:center;margin-top:8px}
+.au-now .au-micline .au-seg>button{font-size:var(--au-font-body);color:var(--au-text)}
+.au-now .au-micline .au-seg>button[aria-checked=true]{background:var(--au-accent-tint-hover);border-color:var(--au-accent-tint-edge)}
+.au-miclight{display:grid;place-items:center;height:32px;border:1px solid var(--au-accent-tint-edge);border-radius:4px;background:var(--au-accent-tint)}
+.au-miclight .au-ic{color:var(--au-accent)}
+
+/* Quick Settings */
+.au-now .au-quick{display:flex;flex-direction:column;width:486px;padding:16px 20px}
+.au-now .au-quick-top{height:20px;margin-bottom:13px}
+.au-now .au-quick-top .au-link{font-size:var(--au-font-caption);font-weight:600;color:var(--au-text-secondary)}
+.au-now .au-tile{height:40px;padding:0 8px 0 10px}
+.au-now .au-tile-more{right:4px}
+.au-now .au-qrows{flex:1;display:flex;flex-direction:column;justify-content:space-between;margin-top:31px}
+.au-now .au-qrow{height:32px}
+.au-now .au-qrows>:first-child .au-combo{padding-left:7px}
+@media (prefers-reduced-motion:reduce){.au-lvl-fill,.au-lvl-thumb{transition:none}}

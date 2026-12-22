@@ -51,12 +51,13 @@ export function mouseScene(engine, el, M, cards) {
     const z = narrow ? ZOOM_PHONE : ZOOM, card = box(O.card), rows = box(O.P.padType), prof = box(O.P.profile), head = box(O.head);
     G = {
       whole: [0, 0, APP_W],
-      rows: zoomTo(card[0] + card[2] / 2, (rows[1] + prof[1] + prof[3]) / 2 - 10, z),
+      // On a phone just the setting rows; else from the tiles down, with the card's title out of the picture
+      rows: zoomTo(card[0] + card[2] / 2, narrow ? (rows[1] + prof[1] + prof[3]) / 2 : box(O.P.lowPower)[1] - 7 + APP_H / z / 2, z),
       top: zoomTo(card[0] + card[2] / 2 - 40, head[1] + head[3] / 2 + 90, z),
       A: mid(O.card.querySelectorAll('.au-qrow .au-label')[1]),
       R: (() => { const [x, y, w, hh] = box(O.P.haptics); return [x + w * 0.35, y + hh / 2]; })(),
       P: mid(O.P.profile.button),
-      C: (() => { const [x, y] = box(O.P.profile), o = O.P.profile.options[2]; return [x + o.offsetLeft + o.offsetWidth * 0.3, y + O.P.profile.pop.offsetTop + o.offsetTop + o.offsetHeight / 2]; })(),
+      C: (() => { const [x, y] = box(O.P.profile), o = O.P.profile.options[2]; return [x + o.offsetLeft + o.offsetWidth * 0.62, y + O.P.profile.pop.offsetTop + o.offsetTop + o.offsetHeight / 2]; })(),
       D: mid(O.back),
     };
   };
@@ -85,7 +86,7 @@ export function mouseScene(engine, el, M, cards) {
     show: (i === 1 && t >= 0.5) || (i > 1 && i < 5) || (i === 5 && t < 0.95) || (i === 6 && t >= 2.25),
     mouse: (i === 1 && t >= 0.5) || (i > 1 && i < 5) || (i === 5 && t < 0.8) || (i === 6 && t >= 2.25),
     open: (i === 3 && t >= 0.65) || (i === 4 && t < 0.75),
-    profile: i === 5 || (i === 4 && t >= 0.75) ? 2 : 0,
+    profile: i >= 5 || (i === 4 && t >= 0.75) ? 2 : 0,
     pressed: i === 5 && t >= 0.72 && t < 0.86,
     toast: (i === 1 && t >= 0.5) || (i === 2 && t < 1.6) || (i === 6 && t >= 2.25) ? 'on' : (i === 5 && t >= 1.0) || (i === 6 && t < 1.4) ? 'off' : '',
   });
@@ -109,7 +110,7 @@ export function mouseScene(engine, el, M, cards) {
   let shown = '';
   const apply = st => {
     const key = JSON.stringify(st); if (key === shown) return; shown = key;
-    O.P.mouse.set(st.mouse); O.P.profile.select(st.profile); O.P.profile.open(st.open);
+    O.P.mouse.set(st.mouse); O.P.useProfile(st.profile); O.P.profile.open(st.open);
     O.back.classList.toggle('is-pressed', st.pressed);
     toast.classList.toggle('on', !!st.toast); if (st.toast) toast.show(st.toast === 'on');
   };

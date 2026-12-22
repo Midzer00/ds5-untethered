@@ -135,42 +135,50 @@ const cardHead = (iconName, title, note) => h('div', 'au-card-head', { style: 'm
   note ? h('p', 'au-caption', { style: 'margin-top:2px' }, note) : null,
 ]);
 
-// ---- Overview: header, Quick Settings, toast ------------------------------------------------------------------------------
+// ---- Overview (0.2.8): header, Quick Settings, toast ----------------------------------------------------------------------
+// A level as the app draws it: track, fill and thumb. It only shows a value: the window is never used, see scene-mouse.js.
+function level(value, max = 100, stepped) {
+  const bar = h('span', 'au-lvl', {}, [h('i', 'au-lvl-fill'), h('i', 'au-lvl-thumb')]), out = h('span', 'au-lvl-val');
+  const el = h('div', `au-level${stepped ? ' stepped' : ''}`, {}, stepped ? [icon('Minus', 'sm'), bar, icon('Plus', 'sm'), out] : [bar, out]);
+  el.set = v => { bar.style.setProperty('--p', v / max); out.textContent = pct(v); };
+  el.set(value);
+  return el;
+}
 export function overview() {
   const back = h('button', 'au-btn lg', { type: 'button', 'data-au': 'back' }, [icon('Gamepad', 'accent'), T('backToGame')]);
   const head = h('div', 'au-head', {}, [
     h('div', 'au-head-title', {}, [h('span', 'au-h1', {}, T('overview')), h('span', 'au-body', {}, T('running'))]),
     back,
+    still(h('button', 'au-btn lg', { type: 'button' }, [icon('Cross', 'accent'), T('closeGame')])),
     still(h('button', 'au-btn lg', { type: 'button' }, [icon('Power', 'accent'), T('turnOffController')])),
   ]);
   const P = {
     lowPower: tile('lowPower', 'Leaf', T('lowPower'), false, { cls: 'wide' }),
     mouse: tile('mouse', 'Mouse', T('mouseMode'), false),
     shortcuts: tile('shortcuts', 'Shortcut', T('shortcuts'), true, { more: true }),
-    speaker: tile('speaker', 'Speaker', T('speaker'), true),
-    mic: tile('mic', 'Microphone', T('microphone'), true),
-    micDevice: still(combo('micDevice', T('controllerMic'), { iconName: 'Microphone', label: T('microphone') })),
-    micButton: seg('micButton', [T('mute'), T('turnOff')], 1, T('micButton')),
     padType: still(combo('padType', T('automatic'), { label: T('controllerType') })),
-    haptics: seg('haptics', [T('stepLight'), T('stepMedium'), T('stepStrong')], 2, T('hapticsStrength')),
-    trigger: seg('trigger', [T('stepLight'), T('stepMedium'), T('stepStrong')], 2, T('triggerStrength')),
-    light: seg('light', [T('stepOff'), T('stepLow'), T('stepHigh')], 2, T('light')),
+    haptics: level(PROFILES[0].haptics, 300),
+    trigger: level(PROFILES[0].trigger),
+    light: level(80),
     profile: combo('profile', T('default'), { options: [T('default'), ...profileNames()], index: 0, label: T('profile') }),
   };
-  P.micDevice.button.classList.add('au-combo-dev');
+  // A profile brings its own strengths, as in the app
+  P.useProfile = i => { P.profile.select(i); P.haptics.set(PROFILES[i].haptics); P.trigger.set(PROFILES[i].trigger); };
   const card = h('div', 'au-panel au-quick', {}, [
     h('div', 'au-quick-top', {}, [h('span', 'au-h2', {}, T('quickSettings')), still(h('button', 'au-link', { type: 'button' }, T('advanced')))]),
-    h('div', 'au-tiles', {}, [P.lowPower, P.mouse, P.shortcuts, P.speaker, P.mic]),
-    h('div', 'au-qgap-l'), P.micDevice, h('div', 'au-qgap'),
-    qrow('MicButton', T('micButton'), P.micButton), h('div', 'au-qgap-l'),
-    qrow('Gamepad', T('controllerType'), P.padType), h('div', 'au-qgap'),
-    qrow('Haptics', T('hapticsStrength'), P.haptics), h('div', 'au-qgap'),
-    qrow('Trigger', T('triggerStrength'), P.trigger), h('div', 'au-qgap'),
-    qrow('Light', T('light'), P.light), h('div', 'au-qgap'),
-    qrow('Profile', T('profile'), P.profile),
+    h('div', 'au-tiles', {}, [P.lowPower, P.mouse, P.shortcuts]),
+    h('div', 'au-qrows', {}, [
+      qrow('Gamepad', T('controllerType'), P.padType),
+      qrow('Haptics', T('hapticsStrength'), P.haptics),
+      qrow('Trigger', T('triggerStrength'), P.trigger),
+      qrow('Light', T('light'), P.light),
+      qrow('Profile', T('profile'), P.profile),
+    ]),
   ]);
   return { head, card, back, P };
 }
+// Example strengths of the example profiles: Default, Racing, Relaxed (light haptics and triggers, as in the Profiles section)
+const PROFILES = [{ haptics: 150, trigger: 100 }, { haptics: 200, trigger: 100 }, { haptics: 80, trigger: 40 }];
 // Example profile names, the same ones as the Profiles section of the site
 function profileNames() { return lang === 'tr' ? ['Yarış', 'Rahat'] : ['Racing', 'Relaxed']; }
 
@@ -181,7 +189,7 @@ const MARK = () => {
 };
 export function toast(base) {
   // As the app draws it: its icon and name, a close cross, then its controller picture beside the title and the body
-  const title = h('div', 'au-toast-title'), text = h('div', 'au-toast-text'), art = `${base}app-ui/img/controller.webp`;
+  const title = h('div', 'au-toast-title'), text = h('div', 'au-toast-text'), art = `${base}app-ui/img/controller-028.webp`;
   const el = h('div', 'au au-toast', { role: 'status' }, [
     h('div', 'au-toast-head', {}, [h('img', 'au-toast-icon', { src: `${base}app-ui/img/icon.webp`, alt: '' }), h('span', 'au-toast-name', {}, T('appName')), h('span', 'au-toast-x', { 'aria-hidden': 'true' }, icon('M7,7 L17,17 M17,7 L7,17', 'sm'))]),
     h('div', 'au-toast-body', {}, [h('img', 'au-toast-art', { src: art, alt: '' }), h('div', '', { style: 'min-width:0' }, [title, text])]),
@@ -248,56 +256,72 @@ export function card(name) {
 }
 
 // ---- The whole Overview window (1280 x 720 app px, the app at its 16:9 size) ---------------------------------------------
-const battery = (pct = 78) => {
-  const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 22 11'); s.setAttribute('class', 'au-batt'); s.setAttribute('aria-hidden', 'true');
-  s.innerHTML = `<rect x=".75" y=".75" width="18.5" height="9.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="20.2" y="3.5" width="1.4" height="4" rx=".6" fill="currentColor"/><rect x="2.6" y="2.6" width="${(14.8 * pct / 100).toFixed(1)}" height="5.8" rx="1.2" fill="currentColor"/>`;
+const svg = (viewBox, cls, inner) => {
+  const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', viewBox); s.setAttribute('class', cls); s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = inner;
   return s;
 };
+const CHARGE = 82;
+const battery = () => svg('0 0 22 11', 'au-batt', `<rect x=".75" y=".75" width="18.5" height="9.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="20.2" y="3.5" width="1.4" height="4" rx=".6" fill="currentColor"/><rect x="2.6" y="2.6" width="${(14.8 * CHARGE / 100).toFixed(1)}" height="5.8" rx="1.2" fill="currentColor"/>`);
+// The delay chart, read off the app's own picture: the worst and the typical delay of the last minute, px above the base line
+const WORST = [22, 26.8, 24.4, 30.4, 29.2, 29.2, 31.6, 36.8, 36.4, 33.2, 31.6, 31.6, 28, 25.2, 26.8, 23.6, 23.6, 24.8, 30.4, 30, 34, 34.8, 34.4, 34.8, 33.6, 31.6, 30, 28.8, 26.4, 24.8, 24, 24.4, 25.2, 28, 32.8, 33.2, 35.2, 36, 33.2, 30.8, 30, 30, 28, 25.6, 26.8, 24.8, 26.4, 28.4, 30, 29.2, 34.4, 32.4, 36, 31.2, 33.4, 32, 30, 27.6, 21.2, 23.6, 24.8];
+const TYPICAL = [9.6, 9.6, 9.6, 12, 11.2, 12.4, 12.8, 13.6, 13.6, 14, 12, 12, 11.2, 9.6, 9.6, 8.8, 10.4, 10.4, 10.4, 11.2, 13.6, 13.6, 13.6, 12.8, 12, 12, 12, 10.4, 9.2, 8.8, 9.6, 10.4, 10, 10.4, 12.4, 13.6, 13.6, 13.6, 13.2, 12, 11.2, 11.2, 9.6, 9.6, 10.4, 10.4, 10.8, 11.2, 11.2, 12, 12.8, 12.8, 14.4, 14, 11.6, 10.8, 11.2, 10, 8.8, 8.4, 8.8];
 function graph() {
-  const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 370 150'); s.setAttribute('preserveAspectRatio', 'none'); s.setAttribute('class', 'au-graph'); s.setAttribute('aria-hidden', 'true');
-  const wave = (a, f, p, y0) => Array.from({ length: 75 }, (_, i) => { const x = i * 5; return `${x},${(y0 + a * Math.sin(x / 370 * Math.PI * 2 * f + p)).toFixed(1)}`; }).join(' ');
-  const top = wave(10, 2, 0.6, 92), low = wave(3, 2, 0.2, 128);
-  s.innerHTML = `<line x1="0" y1="20" x2="370" y2="20" class="g-l"/><line x1="0" y1="75" x2="370" y2="75" class="g-l"/><line x1="0" y1="148" x2="370" y2="148" class="g-l"/>
-    <polygon points="0,150 ${top} 370,150" class="g-f"/><polyline points="${low}" class="g-t"/><polyline points="${top}" class="g-w"/><circle cx="366" cy="${(92 + 10 * Math.sin(Math.PI * 4 * 366 / 370 + 0.6)).toFixed(1)}" r="3.5" class="g-d"/>`;
-  return s;
+  const line = v => v.map((y, i) => `${(i * 400 / (v.length - 1)).toFixed(1)},${(104 - y).toFixed(1)}`).join(' ');
+  return svg('0 0 400 105', 'au-graph', `<polygon points="0,104 ${line(WORST)} 400,104" class="g-f"/><line x1="0" y1="104.5" x2="400" y2="104.5" class="g-l"/><polyline points="${line(TYPICAL)}" class="g-t"/><polyline points="${line(WORST)}" class="g-w"/>`);
 }
-const fmtPct = v => (lang === 'tr' ? `%${v}` : `${v}%`);
-const meter = (label, pct, cls = '') => h('div', 'au-meterrow', {}, [h('span', 'au-caption', {}, label), h('span', `au-meter ${cls}`, { style: `--v:${pct}%` }), h('span', 'au-mval', {}, fmtPct(pct))]);
+// The link's quality: a half ring of three pieces (QualityGauge: 52 degrees each, 12 between them)
+function gauge() {
+  const at = d => { const a = d * Math.PI / 180; return `${(38 - 35.5 * Math.cos(a)).toFixed(2)} ${(38 - 35.5 * Math.sin(a)).toFixed(2)}`; };
+  return svg('0 0 76 41', 'au-gauge', [0, 64, 128].map(d => `<path d="M${at(d)}A35.5 35.5 0 0 1 ${at(d + 52)}"/>`).join(''));
+}
+const levelRow = (iconName, value) => h('div', 'au-levelrow', {}, [h('span', 'au-lvl-icon', {}, icon(iconName)), level(value, 100, true)]);
+const device = (iconName, text) => still(combo('device', text, { iconName }));
 
 export function overviewWindow(base) {
-  const O = overview();
+  const O = overview(), art = `${base}app-ui/img/controller-028.webp`, line = h('div', 'au-caption'), use = O.P.useProfile;
+  O.P.useProfile = i => { use(i); line.textContent = `${T('profile')} · ${O.P.profile.options[i].textContent}`; };
+  O.P.useProfile(0);
   const navKeys = [['Overview', 'navOverview'], ['SupportedGames', 'navGames'], ['Controller', 'navController'], ['Light', 'navLight'], ['Settings', 'navSettings']];
   const nav = h('div', 'au-nav', {}, navKeys.map(([ic, k], i) => still(h('div', `au-navitem${i ? '' : ' sel'}`, {}, [icon(NAV[ic] || ic), h('span', '', {}, T(k))]))));
+  const charge = () => h('div', 'au-dev-row', {}, [battery(), h('span', '', {}, pct(CHARGE))]);
   const side = h('aside', 'au-side', {}, [
     h('img', 'au-logo', { src: `${base}app-ui/img/logo.webp`, alt: '' }),
     nav,
     h('div', 'au-side-foot', {}, [
       h('div', 'au-pills', {}, [still(h('span', 'au-pill support', {}, [icon('Heart'), T('support')])), still(h('span', 'au-pill star', {}, [icon('Star'), T('star')]))]),
       h('div', 'au-panel au-dev', {}, [
-        h('div', 'au-dev-top', {}, [h('img', 'au-dev-art', { src: `${base}app-ui/img/controller.webp`, alt: '' }),
-          h('div', '', {}, [h('div', 'au-dev-name', {}, ['DS5', icon('Pencil', 'sm')]), h('div', 'au-caption', {}, T('viaBluetooth'))])]),
+        h('div', 'au-dev-top', {}, [h('img', 'au-dev-art', { src: art, alt: '' }),
+          h('div', '', {}, [h('div', 'au-dev-name', {}, ['DS5', icon('Pencil', 'sm')]), charge()])]),
+        h('div', 'au-dev-link', {}, [icon('Bluetooth', 'sm accent'), 'Bluetooth']),
         h('div', 'au-divider'),
-        h('div', 'au-dev-row', {}, [battery(), h('span', '', {}, fmtPct(78))]),
         h('div', 'au-dev-row sp', {}, [h('span', '', {}, T('virtualController')), h('span', 'on', {}, T('on'))]),
-        h('div', 'au-dev-row b', {}, T('gameSees')),
-        h('div', 'au-caption', {}, T('profileLine')),
+        h('div', 'au-dev-row', {}, T('gameSees')),
+        line,
       ]),
     ]),
   ]);
-  const game = h('div', 'au-panel au-game', {}, [h('img', 'au-game-art', { src: `${base}app-ui/img/controller.webp`, alt: '' }),
-    h('div', '', {}, [h('div', 'au-caption', {}, T('gameCaption')), h('div', 'au-display', {}, T('game')), h('div', 'au-dev-row', {}, [battery(), h('span', 'au-body', {}, fmtPct(78))]), h('div', 'au-dev-row b', {}, T('gameSees'))])]);
-  const live = h('div', 'au-panel au-live', {}, [
-    h('div', 'au-live-top', {}, [h('span', 'au-h2', {}, T('live')), h('span', 'au-caption', {}, T('last30'))]),
-    h('div', 'au-live-top', {}, [h('span', 'au-stat', {}, T('delay')), h('span', 'au-good', {}, T('good'))]),
-    h('div', 'au-caption', { style: 'margin-top:-2px' }, T('delayWorst')),
-    h('div', 'au-graphbox', {}, [graph(), h('span', 'au-gl a', {}, T('underLimit')), h('span', 'au-gl b', {}, '10 ms'), h('span', 'au-gl c', {}, '5'), h('span', 'au-gl d', {}, '0')]),
-    h('div', 'au-live-top', {}, [h('span', 'au-body', {}, T('inputRateLabel')), h('span', '', {}, [h('span', 'au-caption', {}, T('rateMin') + '  '), h('b', '', {}, T('inputRate'))])]),
-    h('div', 'au-live-cols', {}, [
-      h('div', '', {}, [h('div', 'au-section', {}, T('liveTriggers')), meter('L2', 27), meter('R2', 82)]),
-      h('div', '', {}, [h('div', 'au-section', {}, T('liveHaptics')), meter(T('left'), 46, 'hap'), meter(T('right'), 38, 'hap')]),
-    ]),
+  const hero = h('div', 'au-panel au-hero', {}, [
+    h('img', 'au-hero-art', { src: art, alt: '' }),
+    h('div', 'au-hero-text', {}, [h('div', 'au-hero-name', {}, 'DS5'), charge(), h('div', 'au-hero-sees', {}, T('gameSees'))]),
+    h('div', 'au-hero-link', {}, [icon('Bluetooth', 'sm accent'), T('connected')]),
   ]);
-  const content = h('div', 'au-content', {}, [O.head, h('div', 'au-cols', {}, [h('div', 'au-col', {}, [game, live]), O.card]), h('div', 'au-caption au-health', {}, T('allGood'))]);
-  const el = h('div', 'au au-window au-overview', { role: 'group' }, [side, h('div', 'au-hair'), content]);
+  const slot = h('div', 'au-slot', {}, [
+    svg('0 0 486 135', 'au-slot-edge', '<rect x=".5" y=".5" width="485" height="134" rx="11.5"/>'),
+    icon('Gamepad'), h('span', '', {}, T('placeholder')),
+  ]);
+  const live = h('div', 'au-panel au-now-live', {}, [
+    h('div', 'au-delay', {}, [h('div', '', {}, [h('div', 'au-delay-num', {}, T('delay')), h('div', 'au-caption', {}, T('delayLine'))]),
+      h('div', 'au-quality', {}, [gauge(), h('span', '', {}, T('good'))])]),
+    h('div', 'au-chart', {}, [graph(), h('span', 'au-chart-top', {}, '10 ms')]),
+    h('div', 'au-sound', {}, [
+      h('div', 'au-levels', {}, [levelRow('Speaker', 45), levelRow('GamepadSound', 80), levelRow('Microphone', 60)]),
+      h('span', 'au-mixer', {}, icon('Mixer')),
+    ]),
+    h('div', 'au-devices', {}, [device('Speaker', T('speakers')), device('Microphone', T('controller'))]),
+    h('div', 'au-micline', {}, [icon('MicButton'), seg('micButton', [T('mute'), T('turnOff')], 1, T('micButton')), h('span', 'au-miclight', {}, icon('MicLed'))]),
+  ]);
+  const content = h('div', 'au-content', {}, [O.head, h('div', 'au-cards', {}, [hero, slot, live, O.card])]);
+  const el = h('div', 'au au-window au-now', { role: 'group' }, [side, h('div', 'au-hair'), content]);
   return { el, O };
 }
