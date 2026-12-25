@@ -83,6 +83,7 @@ public sealed partial class SettingsState : ViewModelBase
 			GameListCheckedAt = saved.GameListCheckedAt;
 			DownloadGameImages = saved.DownloadGameImages;
 			LoadLight(saved);
+			PsBindings = saved.PsBindings?.Validated() ?? ShortcutBindings.Default;
 			ShortcutsEnabled = saved.ShortcutsEnabled;
 			PsOpensApp = saved.PsOpensApp;
 			PsOpensAppInGames = saved.PsOpensAppInGames;
@@ -358,6 +359,7 @@ public sealed partial class SettingsState : ViewModelBase
 		Gyro = Gyro,
 		PowerOffWhenIdle = PowerOffWhenIdle,
 		LightOptions = LightOptions,
+		PsBindings = PsBindings,
 		ShortcutsEnabled = ShortcutsEnabled,
 		PsOpensApp = PsOpensApp,
 		PsOpensAppInGames = PsOpensAppInGames,
@@ -423,6 +425,7 @@ public sealed partial class SettingsState : ViewModelBase
 		AutoUpdateGameList = AutoUpdateGameList,
 		GameListCheckedAt = GameListCheckedAt,
 		DownloadGameImages = DownloadGameImages,
+		PsBindings = PsBindings,
 		ShortcutsEnabled = ShortcutsEnabled,
 		PsOpensApp = PsOpensApp,
 		PsOpensAppInGames = PsOpensAppInGames,

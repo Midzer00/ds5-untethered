@@ -54,10 +54,8 @@ public static class PsTapRule
 		: new(PsTapRoute.OpenApp, "no game in front");
 }
 
-// Controller shortcuts with the PS button held as a modifier: PS + D-pad left/right = previous/next profile, PS + D-pad
-// up/down = game haptics level up/down, PS + Options = desktop mode on/off, PS + Triangle held PowerOffHold = turn the
-// controller off; with HoldPowersOff on, PS held alone for PsPowerOffHold does so too. PS + Square does nothing (it used to switch the removed DualSense Mode; still taken as a combo, so the
-// game gets no Square and the PS release is no tap). Works on the 63-byte input body in place, before games see it:
+// PS is the modifier. ShortcutBindings supplies the second buttons. Power off always requires a hold.
+// With HoldPowersOff, holding PS alone also works independently of the shortcuts switch.
 // - while PS is held it is hidden from the game; released without a combo, it is passed on as a short tap (TapLength),
 //   so a plain PS press still reaches the game; a short one (OpenAppMaxHold) asks TapRoute first and may open the app instead;
 // - a button used in a combo is hidden until it is released (even after PS is let go).
@@ -84,25 +82,38 @@ public sealed class ShortcutProcessor
 	private readonly TimeProvider time;
 	private volatile bool enabled = true;
 	private volatile bool holdPowersOff;
+	private volatile bool openOnTap;
 
 	private bool psHeld, comboUsed;
 	// No report since Reset yet, and whether PS was already down in the first one (it switched the controller on).
 	private bool noReportYet, psFromStart;
 	private long tapUntil;
 	private bool tapPending;
-	private ShortcutAction? lastDirection;
-	private bool lastSquare, lastTriangle;
-	private bool hatMasked, squareMasked, triangleMasked;
-	private bool lastOptions, optionsMasked;
-	private long triangleSince, psSince;
-	private bool triangleTiming, powerFired;
+	private volatile ShortcutBindings bindings = ShortcutBindings.Default;
+	private ShortcutBindings active = ShortcutBindings.Default;
+	private PadButtons previous, masked, powerButton;
+	private long powerSince, psSince;
+	private bool combosActive;
+
+	public ShortcutBindings Bindings
+	{
+		get => bindings;
+		set => bindings = value.Validated();
+	}
 
 	public ShortcutProcessor(TimeProvider? time = null)
 	{
 		this.time = time ?? TimeProvider.System;
 	}
 
-	// Off: the input passes unchanged (a combo in progress is dropped).
+	// Keep tap routing active even with PS combinations disabled. TapRoute decides whether the game gets it.
+	public bool OpenOnTap
+	{
+		get => openOnTap;
+		set => openOnTap = value;
+	}
+
+	// Off without HoldPowersOff or OpenOnTap: the input passes unchanged (a combo in progress is dropped).
 	public bool Enabled
 	{
 		get => enabled;
@@ -141,11 +152,8 @@ public sealed class ShortcutProcessor
 		noReportYet = true;
 		psFromStart = false;
 		psHeld = comboUsed = tapPending = false;
-		lastDirection = null;
-		lastSquare = lastTriangle = false;
-		hatMasked = squareMasked = triangleMasked = false;
-		lastOptions = optionsMasked = false;
-		triangleTiming = powerFired = false;
+		previous = masked = powerButton = PadButtons.None;
+		psDownWhileOff = false;
 		doublePress.Reset();
 	}
 
@@ -157,12 +165,16 @@ public sealed class ShortcutProcessor
 		}
 		long now = time.GetTimestamp();
 		bool ps = (body[Buttons2] & PsBit) != 0;
-		if (!enabled)
+		bool shortcuts = enabled;
+		bool hold = holdPowersOff;
+		bool routeTap = shortcuts || openOnTap;
+		if (!routeTap && !hold)
 		{
-			if (psHeld || tapPending || hatMasked || squareMasked || triangleMasked || optionsMasked)
+			if (psHeld || tapPending || masked != PadButtons.None)
 			{
 				Reset();
 			}
+			noReportYet = false;
 			doublePress.Reset();
 			if (ps && !psDownWhileOff)
 			{
@@ -177,11 +189,14 @@ public sealed class ShortcutProcessor
 			return;
 		}
 		psDownWhileOff = false;
-		int hat = body[Buttons0] & HatMask;
-		bool square = (body[Buttons0] & SquareBit) != 0;
-		bool triangle = (body[Buttons0] & TriangleBit) != 0;
-		bool options = (body[Buttons1] & OptionsBit) != 0;
-		ShortcutAction? direction = Direction(hat);
+		const PadButtons dpad = PadButtons.DpadUp | PadButtons.DpadDown | PadButtons.DpadLeft | PadButtons.DpadRight;
+		PadButtons down = InputSnapshot.DecodeButtons(body[Buttons0], body[Buttons1], body[Buttons2]) & ButtonCombo.ChoosableBits;
+		masked &= down;
+		// Diagonals are not shortcuts. Keep a consumed hat hidden until neutral.
+		if ((masked & dpad) != 0) masked |= down & dpad;
+		if (((body[Buttons0] & HatMask) & 1) != 0) down &= ~dpad;
+		PadButtons pressed = down & ~previous;
+		previous = down;
 
 		if (ps && !psHeld)
 		{
@@ -191,37 +206,54 @@ public sealed class ShortcutProcessor
 			psSince = now;
 			comboUsed = false;
 			tapPending = false;
-			triangleTiming = false;
+			active = bindings;
+			combosActive = shortcuts;
+			powerButton = PadButtons.None;
 		}
 		else if (psHeld)
 		{
-			if (direction != null && direction != lastDirection)
+			// Never switch actions partway through a press. Cancel a pending combo on settings changes.
+			combosActive &= shortcuts && active == bindings;
+			if (combosActive && pressed != PadButtons.None)
 			{
-				comboUsed = hatMasked = true;
-				Triggered?.Invoke(direction.Value);
+				// Keep the legacy PS + Square reservation for untouched default settings.
+				if ((pressed & PadButtons.Square) != 0 && active == ShortcutBindings.Default)
+				{
+					masked |= PadButtons.Square;
+					comboUsed = true;
+				}
+				foreach (ShortcutAction action in ShortcutBindings.Actions)
+				{
+					PadButtons bit = ButtonCombo.BitOf(active.Get(action));
+					if ((pressed & bit) == 0) continue;
+					masked |= bit;
+					comboUsed = true;
+					if (action == ShortcutAction.PowerOff)
+					{
+						powerButton = bit;
+						powerSince = now;
+					}
+					else
+					{
+						Triggered?.Invoke(action);
+					}
+				}
 			}
-			if (square && !lastSquare)
+			if (!ps || !combosActive || (down & powerButton) == 0)
 			{
-				comboUsed = squareMasked = true;
+				powerButton = PadButtons.None;
 			}
-			if (options && !lastOptions)
+			else if (time.GetElapsedTime(powerSince, now) >= PowerOffHold)
 			{
-				comboUsed = optionsMasked = true;
-				Triggered?.Invoke(ShortcutAction.ToggleDesktopMode);
-			}
-			if (triangle && !lastTriangle)
-			{
-				comboUsed = triangleMasked = true;
-				triangleTiming = true;
-				powerFired = false;
-				triangleSince = now;
-			}
-			if (triangle && triangleTiming && !powerFired && time.GetElapsedTime(triangleSince, now) >= PowerOffHold)
-			{
-				powerFired = true;
+				powerButton = PadButtons.None;
 				Triggered?.Invoke(ShortcutAction.PowerOff);
 			}
-			if (ps && holdPowersOff && !comboUsed && !psFromStart && time.GetElapsedTime(psSince, now) >= PsPowerOffHold)
+			// Even an unassigned button cancels PS-alone power off without swallowing the button.
+			if ((hold || !shortcuts) && pressed != PadButtons.None)
+			{
+				comboUsed = true;
+			}
+			if (ps && hold && !comboUsed && !psFromStart && time.GetElapsedTime(psSince, now) >= PsPowerOffHold)
 			{
 				// Counts as a combo: once per press, and the release is not passed on.
 				comboUsed = true;
@@ -230,14 +262,14 @@ public sealed class ShortcutProcessor
 			if (!ps)
 			{
 				psHeld = false;
-				triangleTiming = false;
 				if (comboUsed)
 				{
 					LogTap(now - psSince, "combo", "modifier used");
 				}
 				else
 				{
-					PsTapDecision decision = time.GetElapsedTime(psSince, now) <= OpenAppMaxHold
+					PsTapDecision decision = !routeTap ? new(PsTapRoute.Game, "shortcuts off")
+						: time.GetElapsedTime(psSince, now) <= OpenAppMaxHold
 						? RouteTap()
 						: new(PsTapRoute.Game, $"held too long (over {OpenAppMaxHold.TotalMilliseconds:F0} ms)");
 					LogTap(now - psSince, decision.Route.ToString(), decision.Reason);
@@ -258,35 +290,14 @@ public sealed class ShortcutProcessor
 			}
 		}
 		noReportYet = false;
-		if (!triangle)
-		{
-			triangleTiming = false;
-		}
 		bool touchpad = (body[Buttons2] & TouchpadBit) != 0;
-		if (doublePress.Update(touchpad, now, time.TimestampFrequency, DoublePressAllowed))
+		if (!shortcuts)
+		{
+			doublePress.Reset();
+		}
+		else if (doublePress.Update(touchpad, now, time.TimestampFrequency, DoublePressAllowed))
 		{
 			Triggered?.Invoke(ShortcutAction.TouchpadDoublePress);
-		}
-		lastDirection = direction;
-		lastSquare = square;
-		lastTriangle = triangle;
-		lastOptions = options;
-
-		if (hatMasked && hat == HatNone)
-		{
-			hatMasked = false;
-		}
-		if (squareMasked && !square)
-		{
-			squareMasked = false;
-		}
-		if (triangleMasked && !triangle)
-		{
-			triangleMasked = false;
-		}
-		if (optionsMasked && !options)
-		{
-			optionsMasked = false;
 		}
 
 		if (psHeld)
@@ -304,22 +315,7 @@ public sealed class ShortcutProcessor
 				tapPending = false;
 			}
 		}
-		if (hatMasked)
-		{
-			body[Buttons0] = (byte)((body[Buttons0] & ~HatMask) | HatNone);
-		}
-		if (squareMasked)
-		{
-			body[Buttons0] &= unchecked((byte)~SquareBit);
-		}
-		if (triangleMasked)
-		{
-			body[Buttons0] &= unchecked((byte)~TriangleBit);
-		}
-		if (optionsMasked)
-		{
-			body[Buttons1] &= unchecked((byte)~OptionsBit);
-		}
+		ComboProcessor.Write(body, masked, PadButtons.None);
 	}
 
 	// The touchpad double press counts only with the app's window in front, Mouse Mode off and PS not held.
@@ -364,14 +360,4 @@ public sealed class ShortcutProcessor
 			// Logging never breaks input.
 		}
 	}
-
-	// Straight D-pad directions only (diagonals do nothing).
-	private static ShortcutAction? Direction(int hat) => hat switch
-	{
-		0 => ShortcutAction.HapticsUp,
-		2 => ShortcutAction.NextProfile,
-		4 => ShortcutAction.HapticsDown,
-		6 => ShortcutAction.PreviousProfile,
-		_ => null
-	};
 }

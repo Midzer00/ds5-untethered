@@ -5,7 +5,7 @@
     <Border Classes="panel" Padding="20,0" Name="ShortcutsGroup">
       <StackPanel>
         <Grid Classes="settingRow" ColumnDefinitions="*,Auto" ToolTip.Tip="{Binding Hint}">
-          <StackPanel Classes="text">
+          <StackPanel Classes="text" Margin="0,6">
             <TextBlock Classes="label" Text="{Binding Title}" />
             <TextBlock Classes="body" Text="{Binding Short, Converter={x:Static v:KeepLastWords.Instance}}" />
           </StackPanel>
@@ -13,29 +13,29 @@
                         AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Hint}" />
         </Grid>
         <Border Classes="divider" />
-        <!-- PS alone: open the app (no game in front); works with the shortcuts switch on -->
-        <Grid Classes="settingRow" ColumnDefinitions="*,Auto" IsEnabled="{Binding Settings.ShortcutsEnabled}" ToolTip.Tip="{Binding OpenAppHint}">
-          <StackPanel Classes="text">
+        <!-- PS alone: open the app (no game in front); independent of the shortcuts switch -->
+        <Grid Classes="settingRow" ColumnDefinitions="*,Auto" ToolTip.Tip="{Binding OpenAppHint}">
+          <StackPanel Classes="text" Margin="0,6">
             <TextBlock Classes="label" Text="{Binding OpenAppLabel}" />
             <TextBlock Classes="body" Text="{Binding OpenAppShort, Converter={x:Static v:KeepLastWords.Instance}}" />
           </StackPanel>
-          <ToggleSwitch Grid.Column="1" IsChecked="{Binding Settings.PsOpensApp}" OnContent="{x:Null}" OffContent="{x:Null}"
+          <ToggleSwitch Grid.Column="1" Name="OpenAppSwitch" IsChecked="{Binding Settings.PsOpensApp}" OnContent="{x:Null}" OffContent="{x:Null}"
                         AutomationProperties.Name="{Binding OpenAppLabel}" AutomationProperties.HelpText="{Binding OpenAppHint}" />
         </Grid>
         <Border Classes="divider" />
-        <!-- "Also In Games": the PS tap opens the app while a game is in front too; needs both switches above on -->
+        <!-- "Also In Games": the PS tap opens the app while a game is in front too; only needs Open The App -->
         <Grid Classes="settingRow" ColumnDefinitions="*,Auto" IsEnabled="{Binding Settings.PsOpensAppInGamesAvailable}" ToolTip.Tip="{Binding InGamesHint}">
-          <StackPanel Classes="text">
+          <StackPanel Classes="text" Margin="0,6">
             <TextBlock Classes="label" Text="{Binding InGamesLabel}" />
             <TextBlock Classes="body" Text="{Binding InGamesShort, Converter={x:Static v:KeepLastWords.Instance}}" />
           </StackPanel>
-          <ToggleSwitch Grid.Column="1" IsChecked="{Binding Settings.PsOpensAppInGames}" OnContent="{x:Null}" OffContent="{x:Null}"
+          <ToggleSwitch Grid.Column="1" Name="InGamesSwitch" IsChecked="{Binding Settings.PsOpensAppInGames}" OnContent="{x:Null}" OffContent="{x:Null}"
                         AutomationProperties.Name="{Binding InGamesLabel}" AutomationProperties.HelpText="{Binding InGamesHint}" />
         </Grid>
         <Border Classes="divider" />
-        <!-- PS held alone: turn the controller off; works with the shortcuts switch on -->
-        <Grid Classes="settingRow" ColumnDefinitions="*,Auto" IsEnabled="{Binding Settings.ShortcutsEnabled}" ToolTip.Tip="{Binding HoldPowerOffHint}">
-          <StackPanel Classes="text">
+        <!-- PS held alone: turn the controller off; independent of the shortcuts switch -->
+        <Grid Classes="settingRow" ColumnDefinitions="*,Auto" ToolTip.Tip="{Binding HoldPowerOffHint}">
+          <StackPanel Classes="text" Margin="0,6">
             <TextBlock Classes="label" Text="{Binding HoldPowerOffLabel}" />
             <TextBlock Classes="body" Text="{Binding HoldPowerOffShort, Converter={x:Static v:KeepLastWords.Instance}}" />
           </StackPanel>

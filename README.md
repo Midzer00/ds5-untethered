@@ -90,6 +90,10 @@ flowchart LR
   Volume Mixer sets the volume of each app that plays sound.
 - **Rumble Feel: Classic.** The game's rumble plays on the controller's own rumble motors. It is a profile setting, so you
   can choose it per game through the game's profile, and it works over Bluetooth and the USB cable.
+- **Controller Shortcuts.** In Settings > Shortcuts, choose the button to press after ø for each built-in action.
+  Select None to release a button before assigning it elsewhere. Reset To Default restores all six combinations.
+  Open The App and its Also In Games option work independently of Controller Shortcuts.
+  Power off requires a one-second hold. Holding ø alone for two seconds can be enabled even with Controller Shortcuts off.
 - **Keyboard Shortcuts.** In Settings > Shortcuts, a button combo on the controller can send a keyboard shortcut.
 
 ### Download
@@ -346,6 +350,10 @@ flowchart LR
 - **Genel Bakış'ta ses.** Sistem Sesi, kumandanın hoparlörü ya da kulaklığı ve mikrofon için ayrı ayrı sessize alma ve -/+ düğmeleri var. Ses Çıkışı ve Mikrofon seçicileri, Mikrofon Tuşu ve Mikrofon Işığı da burada (Mikrofon Işığı kapalıyken tuşun ışığı sönük kalır).
   Ses Karıştırıcısı ile ses çalan her uygulamanın ses düzeyini ayrı ayrı ayarlayabilirsiniz.
 - **Titreşim Hissi: Klasik.** Oyunun titreşimini kumandanın kendi titreşim motorları verir. Bu ayarı her oyunun profilinden ayrı ayrı seçebilirsiniz. Bluetooth üzerinden de USB kablosuyla da çalışır.
+- **Kumanda Kısayolları.** Ayarlar > Kısayollar bölümünde her işlem için ø tuşundan sonra basılacak tuşu seçin.
+  Bir tuşu başka bir işleme atamak için önce Yok seçeneğiyle serbest bırakın. Sıfırlama, altı varsayılan kombinasyonu geri getirir.
+  Uygulamayı Aç ve Oyunda Da Aç seçenekleri kumanda kısayollarından bağımsızdır.
+  Kapatmak için kombinasyonu bir saniye basılı tutun. Yalnızca ø tuşunu iki saniye basılı tutarak kapatmayı kumanda kısayolları kapalıyken de açabilirsiniz.
 - **Klavye Kısayolları.** Ayarlar > Kısayollar bölümünde kumandadaki bir tuş kombinasyonuna klavye kısayolu atayabilirsiniz.
 - **Xbox oyunlarında tetik titreşimi.** 0.2.0 ile gelen Xbox Series kumanda türü, Xbox'ın Impulse Triggers
   özelliğini kullanan oyunların gönderdiği tetik titreşimini DualSense'in tetik motorlarına aktarır. Özellikle yarış

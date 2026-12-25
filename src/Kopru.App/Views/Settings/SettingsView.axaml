@@ -1,21 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kopru.App.ViewModels" xmlns:v="using:Kopru.App.Views"
              xmlns:c="using:Kopru.App.Controls" x:Class="Kopru.App.Views.SettingsView" x:DataType="vm:SettingsViewModel">
-  <UserControl.Resources>
-    <!-- One line of a button legend (shortcuts, mouse mode): the buttons as a chip, what they do beside it; the chips of a
-         legend share one width -->
-    <DataTemplate x:Key="LegendRow" x:DataType="vm:ShortcutLegendItem">
-      <Grid Classes="legendRow">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto" SharedSizeGroup="LegendKeys" />
-          <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <Border Classes="chip" HorizontalAlignment="Left" VerticalAlignment="Top" Height="28" Padding="12,0">
-          <TextBlock Text="{Binding Keys}" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="NoWrap" />
-        </Border>
-        <TextBlock Grid.Column="1" Classes="body" Text="{Binding Does, Converter={x:Static v:KeepLastWords.Instance}}" VerticalAlignment="Center" />
-      </Grid>
-    </DataTemplate>
-  </UserControl.Resources>
   <UserControl.Styles>
     <!-- A tab's card: its title over the panel (SettingsLayout places the cards). These also reach the panels hosted
          below (controllers, profiles, shortcuts, mouse mode). -->
@@ -103,15 +87,6 @@
       <Setter Property="Grid.ColumnSpan" Value="2" />
       <Setter Property="HorizontalAlignment" Value="Right" />
       <Setter Property="Margin" Value="0,0,0,12" />
-    </Style>
-    <!-- Button legends -->
-    <Style Selector="ItemsControl.legend">
-      <Setter Property="Grid.IsSharedSizeScope" Value="True" />
-      <Setter Property="Margin" Value="0,8" />
-    </Style>
-    <Style Selector="Grid.legendRow">
-      <Setter Property="ColumnSpacing" Value="{StaticResource GapLarge}" />
-      <Setter Property="Margin" Value="0,4" />
     </Style>
     <!-- Quiet text link (GitHub Sponsors on the Updates card's title line): no fill, the link's name in the secondary colour, brighter on hover -->
     <Style Selector="Button.link">
@@ -532,18 +507,42 @@
           </DockPanel>
         </c:SettingsLayout>
 
-        <!-- Shortcuts: the switches; beside them the button combinations and under those the user's keyboard shortcut combos
+        <!-- Shortcuts: the switches; beside them the button combinations and under the switches the user's keyboard shortcut combos
              (the list scrolls in its card) -->
         <c:SettingsLayout IsVisible="{Binding IsShortcutsTab}">
           <v:ShortcutsPanel DataContext="{Binding Settings.ShortcutsPanel}" />
           <DockPanel Classes="card" c:SettingsLayout.Column="1">
             <TextBlock Classes="section" Text="{Binding ShortcutCombosLabel}" />
             <Border Classes="panel" Padding="20,6">
-              <ItemsControl Classes="legend" ItemsSource="{Binding Settings.ShortcutsPanel.Legend}" ItemTemplate="{StaticResource LegendRow}"
-                            IsEnabled="{Binding Settings.ShortcutsEnabled}" />
+              <StackPanel DataContext="{Binding Settings.ShortcutsPanel}" x:DataType="vm:ShortcutsViewModel" Spacing="4">
+                <ItemsControl ItemsSource="{Binding Rows}" IsEnabled="{Binding Settings.ShortcutsEnabled}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PsShortcutRow">
+                      <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+                        <TextBlock Classes="body" VerticalAlignment="Center" Text="{Binding Label}" TextWrapping="Wrap" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                                  AutomationProperties.Name="{Binding Label}" Width="166">
+                          <ComboBox.Styles>
+                            <Style Selector="ComboBoxItem" x:DataType="vm:PsShortcutChoice">
+                              <Setter Property="IsEnabled" Value="{Binding IsAvailable}" />
+                            </Style>
+                          </ComboBox.Styles>
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PsShortcutChoice">
+                              <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="body" Text="{Binding BindingHint}" TextWrapping="Wrap" />
+                <Button HorizontalAlignment="Right" Content="{Binding ResetLabel}" Command="{Binding ResetBindingsCommand}" />
+              </StackPanel>
             </Border>
           </DockPanel>
-          <v:CombosPanel DataContext="{Binding Settings.CombosPanel}" c:SettingsLayout.Column="1" c:SettingsLayout.Fill="True" />
+          <v:CombosPanel DataContext="{Binding Settings.CombosPanel}" c:SettingsLayout.Fill="True" />
         </c:SettingsLayout>
 
         <!-- Mouse mode: the switch, pointer stick and speeds; the button mapping beside them -->

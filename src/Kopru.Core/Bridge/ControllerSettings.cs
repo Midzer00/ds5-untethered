@@ -66,15 +66,16 @@ public sealed record ControllerSettings(
 	public bool PowerOffWhenIdle { get; init; }
 
 	// Controller shortcuts with the PS button held (see ShortcutProcessor).
+	public ShortcutBindings PsBindings { get; init; } = ShortcutBindings.Default;
 	public bool ShortcutsEnabled { get; init; } = true;
 
-	// A single short PS tap with no game in front brings the app's window up (PsTapRule; under ShortcutsEnabled).
+	// A single short PS tap with no game in front brings the app's window up (PsTapRule; independent of ShortcutsEnabled).
 	public bool PsOpensApp { get; init; } = true;
 
 	// "Also In Games": with PsOpensApp on, the tap opens the app while a game is in front too (PsTapRule).
 	public bool PsOpensAppInGames { get; init; } = true;
 
-	// "PS: Hold To Turn Off": holding PS alone turns the controller off (ShortcutProcessor.HoldPowersOff; under ShortcutsEnabled).
+	// "PS: Hold To Turn Off": holding PS alone turns the controller off (ShortcutProcessor.HoldPowersOff; independent of ShortcutsEnabled).
 	public bool PsHoldPowersOff { get; init; }
 
 	// The controller speaker: the one switch (plays what the game sends to the controller's speaker; only a virtual

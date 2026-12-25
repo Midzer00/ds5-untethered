@@ -198,6 +198,7 @@ public sealed class AppSettings
 	public List<Kopru.Core.Profiles.ControllerProfile>? Profiles { get; set; }
 	public string? ActiveProfile { get; set; }
 	public Dictionary<string, string>? GameProfiles { get; set; }
+	public Kopru.Core.Input.ShortcutBindings? PsBindings { get; set; }
 	public bool ShortcutsEnabled { get; set; } = true;
 	// "PS: Open The App" (missing in older files: on).
 	public bool PsOpensApp { get; set; } = true;

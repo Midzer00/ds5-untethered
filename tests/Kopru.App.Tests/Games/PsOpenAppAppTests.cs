@@ -171,6 +171,12 @@ public class PsOpenAppAppTests
 		Assert.Equal(new PsTapDecision(PsTapRoute.OpenApp, "game in front, opens anyway: player.exe"), service.RoutePsTap());
 		service.ApplySettings(new ControllerSettings { PsOpensAppInGames = false });
 		Assert.Equal(new PsTapDecision(PsTapRoute.Game, "game in front: player.exe"), service.RoutePsTap());
+		service.ApplySettings(new ControllerSettings { ShortcutsEnabled = false, PsOpensApp = true });
+		Assert.True(HostOf(service).Shortcuts.OpenOnTap);
+		Assert.False(HostOf(service).Shortcuts.Enabled);
+		Assert.Equal(PsTapRoute.OpenApp, service.RoutePsTap().Route);
+		service.ApplySettings(new ControllerSettings { ShortcutsEnabled = false, PsOpensAppInGames = false });
+		Assert.Equal(PsTapRoute.Game, service.RoutePsTap().Route);
 		// "PS: Hold To Turn Off" reaches the bridge's shortcut processor.
 		Assert.False(HostOf(service).Shortcuts.HoldPowersOff);
 		service.ApplySettings(new ControllerSettings { PsHoldPowersOff = true });
@@ -369,7 +375,10 @@ public class PsOpenAppAppTests
 		Assert.False(state.PsOpensAppInGamesAvailable);
 		state.PsOpensApp = true;
 		state.ShortcutsEnabled = false;
-		Assert.False(state.PsOpensAppInGamesAvailable);
+		Assert.True(state.PsOpensAppInGamesAvailable);
+		state.PsOpensAppInGames = true;
+		Assert.True(fake.Settings.PsOpensAppInGames);
+		Assert.False(fake.Settings.ShortcutsEnabled);
 
 		// An older settings file without the field loads with it on.
 		AppSettings old = System.Text.Json.JsonSerializer.Deserialize<AppSettings>("{\"PsOpensApp\": true}")!;
@@ -402,5 +411,31 @@ public class PsOpenAppAppTests
 		Assert.Equal("ø: Uygulamayı Aç", Text.PsOpenApp(Language.Turkish));
 		Assert.Equal("ø: Open The App", Text.PsOpenApp(Language.English));
 		Assert.Contains("DS5 Untethered", Text.PsOpenAppHint(Language.Turkish));
+	}
+
+	[AvaloniaFact]
+	public void PsShortcutPickers_PreventConflicts_SaveAndReset()
+	{
+		var store = new MemorySettingsStore();
+		var fake = new FakeControllerService(animate: false);
+		var settings = new SettingsState(fake, store);
+		var panel = settings.ShortcutsPanel;
+		var power = panel.Rows.Single(r => r.Action == ShortcutAction.PowerOff);
+		var next = panel.Rows.Single(r => r.Action == ShortcutAction.NextProfile);
+		Assert.False(power.Choices.Single(c => c.Button == DsButton.DpadRight).IsAvailable);
+		power.Selected = power.Choices.Single(c => c.Button == DsButton.DpadRight);
+		Assert.Equal(DsButton.Triangle, power.Selected!.Button);
+		next.Selected = next.Choices.Single(c => c.Button == DsButton.None);
+		power.Selected = power.Choices.Single(c => c.Button == DsButton.DpadRight);
+		Assert.Equal(DsButton.DpadRight, fake.Settings.PsBindings.PowerOff);
+		settings.SaveNow();
+		string json = System.Text.Json.JsonSerializer.Serialize(store.Saved);
+		var saved = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json);
+		var restored = new SettingsState(new FakeControllerService(animate: false), new MemorySettingsStore(saved));
+		Assert.Equal(DsButton.None, restored.PsBindings.NextProfile);
+		Assert.Equal(DsButton.DpadRight, restored.PsBindings.PowerOff);
+		panel.ResetBindingsCommand.Execute(null);
+		Assert.Equal(ShortcutBindings.Default, settings.PsBindings);
+		Assert.Equal(DsButton.Triangle, power.Selected!.Button);
 	}
 }

@@ -294,4 +294,92 @@ public class ShortcutProcessorTests
 		Assert.Equal(0x1F, Profiles.ProfileFeedback.PlayerLeds(5));
 		Assert.Equal(0x04, Profiles.ProfileFeedback.PlayerLeds(6));
 	}
+
+	[Fact]
+	public void StandaloneTap_RoutesWithoutEnablingCombos()
+	{
+		shortcuts.Enabled = false;
+		shortcuts.OpenOnTap = true;
+		shortcuts.TapRoute = () => PsTapRule.Decide(true, false, "game.exe", true);
+		Step(Body(ps: true));
+		Assert.False(PsOf(Step(Body())));
+		Assert.Equal([ShortcutAction.OpenApp], fired);
+		fired.Clear();
+		Step(Body(ps: true));
+		Assert.Equal(2, HatOf(Step(Body(2, ps: true))));
+		Step(Body());
+		Assert.Empty(fired);
+		shortcuts.TapRoute = () => PsTapRule.Decide(true, false, "game.exe", false);
+		Step(Body(ps: true));
+		Assert.True(PsOf(Step(Body())));
+		Assert.Empty(fired);
+		shortcuts.HoldPowersOff = true;
+		Step(Body(ps: true));
+		Step(Body(ps: true), 2100);
+		Step(Body());
+		Assert.Equal([ShortcutAction.PowerOff], fired);
+	}
+
+	[Fact]
+	public void StandaloneHold_DoesNotEnableOtherShortcuts()
+	{
+		shortcuts.Enabled = false;
+		shortcuts.HoldPowersOff = true;
+		shortcuts.TapRoute = () => new(PsTapRoute.OpenApp, "test");
+		Step(Body(ps: true));
+		Assert.True(PsOf(Step(Body())));
+		Step(Body(ps: true));
+		Assert.Equal(2, HatOf(Step(Body(2, ps: true))));
+		Step(Body(ps: true), 2100);
+		Assert.Empty(fired);
+		Step(Body());
+		Step(Body(ps: true));
+		Step(Body(ps: true), 2000);
+		Step(Body(ps: true), 2100);
+		Assert.False(PsOf(Step(Body())));
+		Assert.Equal([ShortcutAction.PowerOff], fired);
+	}
+
+	[Fact]
+	public void Remap_ConsumesOnlyTheNewButtonUntilRelease()
+	{
+		shortcuts.Bindings = new() { NextProfile = DsButton.L1, PreviousProfile = DsButton.None };
+		Step(Body(ps: true));
+		Assert.Equal(6, HatOf(Step(Body(6, ps: true))));
+		Assert.Equal(2, HatOf(Step(Body(2, ps: true))));
+		var report = Body(ps: true);
+		report[8] = 3;
+		Assert.Equal(2, Step(report)[8]);
+		report[Ps] = 0;
+		Assert.Equal(2, Step(report)[8]);
+		Step(Body());
+		Assert.Equal(3, Step(report)[8]);
+		Assert.Equal([ShortcutAction.NextProfile], fired);
+	}
+
+	[Fact]
+	public void RemappedPower_RequiresAnUninterruptedHold()
+	{
+		shortcuts.Bindings = new() { PowerOff = DsButton.Square };
+		Step(Body(ps: true));
+		Step(Body(triangle: true, ps: true));
+		Step(Body(triangle: true, ps: true), 1200);
+		Step(Body(square: true, ps: true));
+		Step(Body(ps: true), 900);
+		Step(Body(square: true, ps: true));
+		Step(Body(square: true, ps: true), 999);
+		Assert.Empty(fired);
+		Step(Body(square: true, ps: true), 1);
+		Step(Body(square: true, ps: true), 1100);
+		Assert.Equal([ShortcutAction.PowerOff], fired);
+	}
+
+	[Fact]
+	public void DuplicateAndInvalidButtonsAreDisabled()
+	{
+		var bindings = new ShortcutBindings { PowerOff = DsButton.Options, HapticsDown = (DsButton)999 }.Validated();
+		Assert.Equal(DsButton.Options, bindings.ToggleDesktopMode);
+		Assert.Equal(DsButton.None, bindings.PowerOff);
+		Assert.Equal(DsButton.None, bindings.HapticsDown);
+	}
 }

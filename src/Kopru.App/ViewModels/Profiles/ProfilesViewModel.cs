@@ -2,6 +2,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Kopru.Core.Input;
 using Kopru.Core.Localization;
 using Kopru.Core.Profiles;
 
@@ -387,11 +388,19 @@ public sealed class GameProfilePicker : ObservableObject
 public sealed record ShortcutLegendItem(string Keys, string Does);
 
 // The controller shortcuts group (Settings): the switch and the legend.
-public sealed class ShortcutsViewModel : ViewModelBase
+public sealed partial class ShortcutsViewModel : ViewModelBase
 {
 	public ShortcutsViewModel(SettingsState settings)
 	{
 		Settings = settings;
+		Rows = ShortcutBindings.Actions.Select(action => new PsShortcutRow(this, action)).ToArray();
+		settings.PropertyChanged += (_, e) =>
+		{
+			if (e.PropertyName == nameof(SettingsState.PsBindings))
+			{
+				foreach (var row in Rows) row.Refresh();
+			}
+		};
 	}
 
 	public SettingsState Settings { get; }
@@ -404,6 +413,13 @@ public sealed class ShortcutsViewModel : ViewModelBase
 	public string InGamesLabel => Text.PsOpenAppInGames();
 	public string InGamesShort => Text.PsOpenAppInGamesShort();
 	public string InGamesHint => Text.PsOpenAppInGamesHint();
+	public IReadOnlyList<PsShortcutRow> Rows { get; }
+	public string ResetLabel => Text.ResetToDefault();
+	public string BindingHint => Text.PsBindingHint();
+
+	[RelayCommand]
+	private void ResetBindings() => Settings.PsBindings = ShortcutBindings.Default;
+
 	public string HoldPowerOffLabel => Text.PsHoldPowerOff();
 	public string HoldPowerOffShort => Text.PsHoldPowerOffShort();
 	public string HoldPowerOffHint => Text.PsHoldPowerOffHint();

@@ -24,12 +24,14 @@ public sealed partial class SettingsState
 	private ProfilesViewModel? _profilesPanel;
 	private ShortcutsViewModel? _shortcutsPanel;
 
+	[ObservableProperty]
+	private ShortcutBindings _psBindings = ShortcutBindings.Default;
+
 	// Controller shortcuts with the PS button held.
 	[ObservableProperty]
-	[NotifyPropertyChangedFor(nameof(PsOpensAppInGamesAvailable))]
 	private bool _shortcutsEnabled = true;
 
-	// "PS: Open The App": a single PS tap with no game in front brings the window up (only with the shortcuts switch on).
+	// "PS: Open The App": a single PS tap with no game in front brings the window up independently of the shortcuts switch.
 	[ObservableProperty]
 	[NotifyPropertyChangedFor(nameof(PsOpensAppInGamesAvailable))]
 	private bool _psOpensApp = true;
@@ -38,12 +40,12 @@ public sealed partial class SettingsState
 	[ObservableProperty]
 	private bool _psOpensAppInGames = true;
 
-	// "PS: Hold To Turn Off": holding PS alone turns the controller off (only with the shortcuts switch on).
+	// "PS: Hold To Turn Off": holding PS alone turns the controller off independently of the shortcuts switch.
 	[ObservableProperty]
 	private bool _psHoldPowersOff;
 
-	// Whether "Also In Games" can be changed (both switches above it on).
-	public bool PsOpensAppInGamesAvailable => ShortcutsEnabled && PsOpensApp;
+	// Whether "Also In Games" can be changed (only the open-app switch is required).
+	public bool PsOpensAppInGamesAvailable => PsOpensApp;
 
 	public ProfileBook Profiles => _profiles;
 

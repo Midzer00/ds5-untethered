@@ -69,6 +69,18 @@ public static partial class Text
 	// Settings: the switch and the legend.
 	public static string ShortcutsSection(Language? l = null) => T(l, "Shortcuts.Section");
 
+	public static string PsBindingPrevious(Language? l = null) => T(l, "Shortcut.BindingPrevious");
+
+	public static string PsBindingNext(Language? l = null) => T(l, "Shortcut.BindingNext");
+
+	public static string PsBindingUp(Language? l = null) => T(l, "Shortcut.BindingUp");
+
+	public static string PsBindingDown(Language? l = null) => T(l, "Shortcut.BindingDown");
+
+	public static string PsBindingPower(Language? l = null) => T(l, "Shortcut.BindingPower");
+
+	public static string PsBindingHint(Language? l = null) => T(l, "Shortcut.BindingHint");
+
 	public static string ShortcutsHint(Language? l = null) => T(l, "Shortcuts.Hint");
 
 	public static string ShortcutKeysProfile(Language? l = null) => T(l, "Shortcut.KeysProfile");

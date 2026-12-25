@@ -345,7 +345,9 @@ public sealed partial class RealControllerService : IControllerService, IMicLeve
 		host.PowerOffWhenIdle = value.PowerOffWhenIdle;
 		host.SetPauseHapticsInSilence(value.PauseHapticsReason);
 		CableMode = value.CableMode;
+		host.Shortcuts.Bindings = value.PsBindings;
 		host.Shortcuts.Enabled = value.ShortcutsEnabled;
+		host.Shortcuts.OpenOnTap = value.PsOpensApp;
 		host.Shortcuts.HoldPowersOff = value.PsHoldPowersOff;
 		psOpensApp = value.PsOpensApp;
 		psOpensAppInGames = value.PsOpensAppInGames;
