@@ -278,30 +278,30 @@ public sealed class GamePanelVibrationPickerTests
 		LevelPlot punchyPlot = Named<LevelPlot>(view, "PanelRumblePunchyPlot");
 		GatePlot gatePlot = Named<GatePlot>(view, "PanelGatePlot");
 
-		panel.Feel.FeelIndex = 0; // Soft
+		panel.Feel.FeelIndex = 0;
 		FitCheck.Settle(window);
 		Assert.True(softPlot.IsVisible);
 		Assert.False(punchyPlot.IsVisible);
 
-		panel.Feel.FeelIndex = 1; // Punchy
+		panel.Feel.FeelIndex = 1;
 		FitCheck.Settle(window);
 		Assert.False(softPlot.IsVisible);
 		Assert.True(punchyPlot.IsVisible);
 
-		panel.Feel.FeelIndex = 2; // Classic
+		panel.Feel.FeelIndex = 2;
 		FitCheck.Settle(window);
 		Assert.True(softPlot.IsVisible);
 		Assert.False(punchyPlot.IsVisible);
 
-		panel.AudioHaptics.BandIndex = 0; // Bass
+		panel.AudioHaptics.BandIndex = 0;
 		FitCheck.Settle(window);
 		Assert.False(gatePlot.IsFullSound);
 
-		panel.AudioHaptics.BandIndex = 1; // Full Sound
+		panel.AudioHaptics.BandIndex = 1;
 		FitCheck.Settle(window);
 		Assert.True(gatePlot.IsFullSound);
 
-		panel.AudioHaptics.BandIndex = 0; // Bass
+		panel.AudioHaptics.BandIndex = 0;
 		FitCheck.Settle(window);
 		Assert.False(gatePlot.IsFullSound);
 		window.Close();
