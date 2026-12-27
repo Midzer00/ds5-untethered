@@ -343,11 +343,10 @@ public sealed partial class GamePanelViewModel : ViewModelBase
 	public bool IsSupported => Game is { IsUnsupported: false, IsXboxTrigger: false };
 	public bool IsUnsupported => Game is { IsUnsupported: true };
 
-	// The game's own effects (Game Haptics, Trigger Strength): for supported games, and for an unsupported one that sees a
-	// DualSense (learned to use it natively, like an emulator, or set to DualSense by hand): only then do its haptics and
-	// trigger effects reach the controller. It stays under Unsupported either way.
+	// The game's own effects (Game Haptics, Trigger Strength): only when the game sees a DualSense (supported on Automatic,
+	// learned native, or set to DualSense by hand); switching a supported game to Xbox or DS4 hides them too.
 	// The profile editor has no game, so it shows them too.
-	public bool ShowsGameEffects => IsProfileEditor || IsSupported || (IsUnsupported && Game?.PadType is { GetsDualSense: true });
+	public bool ShowsGameEffects => IsProfileEditor || (Game?.PadType is { } pad ? pad.GetsDualSense : IsSupported);
 
 	// The fallback trigger effect (the Triggers tab's footer): for a game whose own effects do not reach the controller, and
 	// in the profile editor (every row).

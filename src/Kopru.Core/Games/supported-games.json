@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-07",
+  "updated": "2026-12-28",
   "games": [
     {
       "name": "007 First Light",
@@ -364,18 +364,6 @@
       "adaptiveTriggers": false,
       "exeConfidence": "medium",
       "notes": "Added from PCGamingWiki; exe name from Steam's launch options"
-    },
-    {
-      "name": "Control",
-      "exe": [
-        "Control_DX12.exe",
-        "Control_DX11.exe"
-      ],
-      "steamAppId": 870780,
-      "haptics": false,
-      "adaptiveTriggers": true,
-      "exeConfidence": "medium",
-      "notes": "Adaptive triggers via Ultimate Edition update"
     },
     {
       "name": "Control Resonant",

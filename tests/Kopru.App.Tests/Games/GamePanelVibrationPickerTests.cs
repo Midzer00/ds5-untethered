@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
+using Kopru.App.Controls;
 using Kopru.App.ViewModels;
 using Kopru.App.Views;
 using Kopru.Core.Localization;
@@ -218,6 +219,92 @@ public sealed class GamePanelVibrationPickerTests
 		FitCheck.Settle(editorWindow);
 		Assert.Equal(Text.AudioHapticsWaitingNote(), Named<TextBlock>(editorView, "PanelAudioWaitingNote").Text);
 		editorWindow.Close();
+	}
+
+	// A supported (listed) game switched to a non-DualSense pad type no longer gets its own effects: the view picker
+	// hides, ShowsGameEffects turns false, ShowsFallback turns true, ActiveVibration moves to Rumble, and the audio
+	// note switches from muted to classic rumble.
+	[AvaloniaFact]
+	public async Task SupportedGame_NonDualSensePadType_HidesGameEffectsAndUpdatesNote()
+	{
+		var vm = new MainWindowViewModel(new FakeControllerService(animate: false));
+		await vm.SupportedGames.ScanTask;
+		var window = new MainWindow { DataContext = vm, Width = 1100, Height = 700 };
+		window.Show();
+		vm.SelectedNav = vm.NavItems.Single(n => n.Page == vm.SupportedGames);
+		FitCheck.Settle(window);
+
+		GameItemViewModel game = vm.SupportedGames.Games.Single(g => g.Name == "Returnal");
+		vm.SupportedGames.OpenGameCommand.Execute(game);
+		GamePanelViewModel panel = vm.SupportedGames.Panel;
+		panel.UseOwnSettingsCommand.Execute(null);
+		panel.SaveProfileNameCommand.Execute(null);
+		panel.SelectedSegment = GamePanelViewModel.VibrationSegment;
+		FitCheck.Settle(window);
+		GamePanelView view = window.GetVisualDescendants().OfType<GamePanelView>().Single();
+
+		Assert.True(panel.IsSupported);
+		Assert.True(panel.ShowsGameEffects);
+		Assert.False(panel.ShowsFallback);
+		Assert.Equal(VibrationView.GameEffects, panel.ActiveVibration);
+		Assert.True(Named<ListBox>(view, "PanelVibrationViews").IsEffectivelyVisible);
+		Assert.Equal(Text.AudioHapticsMutedNote(), Named<TextBlock>(view, "PanelAudioNote").Text);
+
+		GamePadTypePicker padType = game.PadType!;
+		padType.Selected = padType.Options.Single(o => o.Type == VirtualPadType.XboxSeries);
+		FitCheck.Settle(window);
+
+		Assert.False(panel.ShowsGameEffects);
+		Assert.True(panel.ShowsFallback);
+		Assert.Equal(VibrationView.Rumble, panel.ActiveVibration);
+		Assert.Equal(VibrationView.Rumble, panel.ShownVibration);
+		Assert.False(Named<ListBox>(view, "PanelVibrationViews").IsEffectivelyVisible);
+		Assert.Equal(Text.AudioHapticsRumbleNote(), Named<TextBlock>(view, "PanelAudioNote").Text);
+		window.Close();
+	}
+
+	// Classic rumble's plot follows Feel.FeelIndex (Soft, Punchy, Classic) and Sound to Haptics's plot follows
+	// AudioHaptics.BandIndex (Bass, Full Sound).
+	[AvaloniaFact]
+	public async Task RumbleAndAudioPlots_FollowFeelAndBandSelection()
+	{
+		(MainWindowViewModel vm, MainWindow window) = await GamePanelNativeTests.Open(learned: false, 1100, 700);
+		GamePanelViewModel panel = vm.SupportedGames.Panel;
+		panel.SelectedSegment = GamePanelViewModel.VibrationSegment;
+		FitCheck.Settle(window);
+		GamePanelView view = window.GetVisualDescendants().OfType<GamePanelView>().Single();
+
+		LevelPlot softPlot = Named<LevelPlot>(view, "PanelRumbleSoftPlot");
+		LevelPlot punchyPlot = Named<LevelPlot>(view, "PanelRumblePunchyPlot");
+		GatePlot gatePlot = Named<GatePlot>(view, "PanelGatePlot");
+
+		panel.Feel.FeelIndex = 0; // Soft
+		FitCheck.Settle(window);
+		Assert.True(softPlot.IsVisible);
+		Assert.False(punchyPlot.IsVisible);
+
+		panel.Feel.FeelIndex = 1; // Punchy
+		FitCheck.Settle(window);
+		Assert.False(softPlot.IsVisible);
+		Assert.True(punchyPlot.IsVisible);
+
+		panel.Feel.FeelIndex = 2; // Classic
+		FitCheck.Settle(window);
+		Assert.True(softPlot.IsVisible);
+		Assert.False(punchyPlot.IsVisible);
+
+		panel.AudioHaptics.BandIndex = 0; // Bass
+		FitCheck.Settle(window);
+		Assert.False(gatePlot.IsFullSound);
+
+		panel.AudioHaptics.BandIndex = 1; // Full Sound
+		FitCheck.Settle(window);
+		Assert.True(gatePlot.IsFullSound);
+
+		panel.AudioHaptics.BandIndex = 0; // Bass
+		FitCheck.Settle(window);
+		Assert.False(gatePlot.IsFullSound);
+		window.Close();
 	}
 
 	public static IEnumerable<object[]> Languages() =>

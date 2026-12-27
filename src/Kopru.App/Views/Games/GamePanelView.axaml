@@ -630,9 +630,9 @@
                     <Border Classes="preview">
                       <Panel>
                         <c:LevelPlot Height="96" Name="PanelRumbleSoftPlot" Kind="Soft" Maximum="200" Level="{Binding Feel.RumbleLevel}"
-                                     IsVisible="{Binding Feel.FeelIndex, Converter={x:Static ObjectConverters.NotEqual}, ConverterParameter=1}" />
+                                     IsVisible="{Binding !Feel.IsPunchy}" />
                         <c:LevelPlot Height="96" Name="PanelRumblePunchyPlot" Kind="Punchy" Maximum="200" Level="{Binding Feel.RumbleLevel}"
-                                     IsVisible="{Binding Feel.FeelIndex, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=1}" />
+                                     IsVisible="{Binding Feel.IsPunchy}" />
                       </Panel>
                     </Border>
                     <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ActiveChip}" />
@@ -668,7 +668,7 @@
                   <StackPanel Spacing="4" VerticalAlignment="Top">
                     <Border Classes="preview">
                       <c:GatePlot Height="96" Name="PanelGatePlot" IsOn="{Binding AudioGateOn}" Sensitivity="{Binding AudioHaptics.Sensitivity}" Strength="{Binding AudioHaptics.Strength}"
-                                  IsFullSound="{Binding AudioHaptics.BandIndex, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=1}"
+                                  IsFullSound="{Binding AudioHaptics.IsFull}"
                                   SoundWord="{Binding GateSoundWord}" ThresholdWord="{Binding GateThresholdWord}" HapticsWord="{Binding GateHapticsWord}" />
                     </Border>
                     <TextBlock Classes="caption" Name="PanelGateCaption" Text="{Binding GatePlotCaptionText}" TextWrapping="Wrap" Margin="0,2,0,0" />
