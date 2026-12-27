@@ -62,6 +62,9 @@ public sealed class AppSettings
 	// Turn the controller off after IdlePowerOffMinutes (missing in older files: off).
 	public bool PowerOffWhenIdle { get; set; }
 
+	// Skip idle power-off while the controller is charging, full or wired (missing in older files: off).
+	public bool KeepOnWhileCharging { get; set; }
+
 	// Low Power mode (only the switch; it never changes the profile) and switching to it below 20 % battery.
 	public bool LowPowerOn { get; set; }
 	public bool AutoLowPower { get; set; }

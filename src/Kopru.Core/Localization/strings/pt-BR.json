@@ -864,6 +864,8 @@
   "Player.LedsHint": "Os pequenos LEDs abaixo do touchpad.",
   "Player.LedsOff": "Desl.",
   "Player.LedsPatternHint": "Os LEDs abaixo do touchpad: um número de jogador ou todos eles.",
+  "Power.KeepOnWhileCharging": "Não desligar ao carregar",
+  "Power.KeepOnWhileChargingHint": "Não desliga o controle enquanto ele estiver carregando ou conectado à energia.",
   "Power.OffDone": "O controle foi desligado.",
   "Power.OffFailed": "Não foi possível desligar o controle. Segure o botão ø por 10 segundos para desligá-lo.",
   "Power.OffIdle": "O controle foi desligado após {minutes, plural, one {# minuto} other {# minutos}} sem uso.",

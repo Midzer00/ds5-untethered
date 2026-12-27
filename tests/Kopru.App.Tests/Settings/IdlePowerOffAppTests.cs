@@ -33,24 +33,50 @@ public sealed class IdlePowerOffAppTests
 				Slider slider = group.GetVisualDescendants().OfType<Slider>().Single(s => s.Name == "IdleTimeSlider");
 				Grid switchRow = group.GetVisualDescendants().OfType<Grid>().Single(g => g.Name == "PowerOffWhenIdleRow");
 				ToggleSwitch toggle = switchRow.GetVisualDescendants().OfType<ToggleSwitch>().Single(t => t.Name == "PowerOffWhenIdleSwitch");
+				Grid keepOnRow = group.GetVisualDescendants().OfType<Grid>().Single(g => g.Name == "KeepOnWhileChargingRow");
+				ToggleSwitch keepOnToggle = keepOnRow.GetVisualDescendants().OfType<ToggleSwitch>().Single(t => t.Name == "KeepOnWhileChargingSwitch");
 
 				Assert.True(slider.IsEffectivelyVisible);
 				Assert.True(toggle.IsEffectivelyVisible);
+				Assert.True(keepOnToggle.IsEffectivelyVisible);
 				Assert.True(settings.IdleTimerActive);
 				Assert.True(switchRow.IsEnabled);
 				Assert.True(toggle.IsEffectivelyEnabled);
+				// PowerOffWhenIdle starts off: KeepOnWhileCharging is disabled until both are active.
+				Assert.False(settings.KeepOnWhileChargingAvailable);
+				Assert.False(keepOnRow.IsEnabled);
+				Assert.False(keepOnToggle.IsEffectivelyEnabled);
+
+				settings.PowerOffWhenIdle = true;
+				FitCheck.Settle(window);
+				Assert.True(settings.KeepOnWhileChargingAvailable);
+				Assert.True(keepOnRow.IsEnabled);
+				Assert.True(keepOnToggle.IsEffectivelyEnabled);
 
 				settings.IdlePowerOffMinutes = 0;
 				FitCheck.Settle(window);
 				Assert.False(settings.IdleTimerActive);
 				Assert.False(switchRow.IsEnabled);
 				Assert.False(toggle.IsEffectivelyEnabled);
+				Assert.False(settings.KeepOnWhileChargingAvailable);
+				Assert.False(keepOnRow.IsEnabled);
+				Assert.False(keepOnToggle.IsEffectivelyEnabled);
 
 				settings.IdlePowerOffMinutes = 10;
 				FitCheck.Settle(window);
 				Assert.True(settings.IdleTimerActive);
 				Assert.True(switchRow.IsEnabled);
 				Assert.True(toggle.IsEffectivelyEnabled);
+				Assert.True(settings.KeepOnWhileChargingAvailable);
+				Assert.True(keepOnRow.IsEnabled);
+				Assert.True(keepOnToggle.IsEffectivelyEnabled);
+
+				settings.PowerOffWhenIdle = false;
+				FitCheck.Settle(window);
+				Assert.True(switchRow.IsEnabled);
+				Assert.False(settings.KeepOnWhileChargingAvailable);
+				Assert.False(keepOnRow.IsEnabled);
+				Assert.False(keepOnToggle.IsEffectivelyEnabled);
 
 				// Notifications → Controller label names the idle power-off notification clearly.
 				Assert.Equal(language == Language.English ? "Powered Off When Idle" : "Boşta Kapanınca", Text.NotifyPowerOffSetting(language));

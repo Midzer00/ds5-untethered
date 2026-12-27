@@ -106,8 +106,9 @@ public class WiringTests
 		vm.Sticks.LeftStick.Inner = 9;
 		vm.Sticks.R2.Start = 20;
 		vm.Settings.PowerOffWhenIdle = true;
+		vm.Settings.KeepOnWhileCharging = true;
 		vm.Settings.SaveNow();
-		Assert.True(SpinWait.SpinUntil(() => store.Saved?.PowerOffWhenIdle == true, 3000));
+		Assert.True(SpinWait.SpinUntil(() => store.Saved is { PowerOffWhenIdle: true, KeepOnWhileCharging: true }, 3000));
 		vm.Settings.SaveNow();
 
 		string dir = Path.Combine(Path.GetTempPath(), "untethered-" + Guid.NewGuid().ToString("N"));
@@ -120,6 +121,8 @@ public class WiringTests
 			Assert.Equal(20, loaded.Settings.Tuning.R2.Start);
 			Assert.True(loaded.Settings.PowerOffWhenIdle);
 			Assert.True(fake.Settings.PowerOffWhenIdle);
+			Assert.True(loaded.Settings.KeepOnWhileCharging);
+			Assert.True(fake.Settings.KeepOnWhileCharging);
 			Assert.Equal(loaded.Settings.Tuning, fake.Settings.Tuning);
 
 			// A file from before these settings existed loads with the defaults.
@@ -128,6 +131,7 @@ public class WiringTests
 			Assert.Equal(40, old.Settings.Brightness);
 			Assert.True(old.Settings.Tuning.IsIdentity);
 			Assert.False(old.Settings.PowerOffWhenIdle);
+			Assert.False(old.Settings.KeepOnWhileCharging);
 		}
 		finally
 		{
@@ -286,9 +290,10 @@ public class WiringTests
 		using RealControllerService service = RealService(controllers, new TestHiding());
 		BridgeHost host = HostOf(service);
 		InputTuning tuning = InputTuning.Default with { LeftStick = new StickTuning { InnerDeadzone = 10 } };
-		service.ApplySettings(new ControllerSettings { Tuning = tuning, PowerOffWhenIdle = true });
+		service.ApplySettings(new ControllerSettings { Tuning = tuning, PowerOffWhenIdle = true, KeepOnWhileCharging = true });
 		Assert.Equal(tuning, host.InputTransform.Tuning);
 		Assert.True(host.PowerOffWhenIdle);
+		Assert.True(host.KeepOnWhileCharging);
 
 		Assert.Null(service.RawInput);
 		Assert.Null(service.Latency);
@@ -305,6 +310,7 @@ public class WiringTests
 		InputTuning other = InputTuning.Default with { R2 = new TriggerTuning { Start = 20 } };
 		service.ApplySettings(new ControllerSettings { Tuning = other });
 		Assert.Equal(other, host.InputTransform.Tuning);
+		Assert.False(host.KeepOnWhileCharging);
 
 		using CancellationTokenSource stop = new();
 		Task feeder = Task.Run(async () =>

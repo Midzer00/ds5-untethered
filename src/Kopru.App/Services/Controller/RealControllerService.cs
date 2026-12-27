@@ -343,6 +343,7 @@ public sealed partial class RealControllerService : IControllerService, IMicLeve
 		QueueAudioHapticsUpdate();
 		host.IdleMinutes = value.IdlePowerOffMinutes;
 		host.PowerOffWhenIdle = value.PowerOffWhenIdle;
+		host.KeepOnWhileCharging = value.KeepOnWhileCharging;
 		host.SetPauseHapticsInSilence(value.PauseHapticsReason);
 		CableMode = value.CableMode;
 		host.Shortcuts.Enabled = value.ShortcutsEnabled;

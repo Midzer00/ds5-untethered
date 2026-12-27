@@ -864,6 +864,8 @@
   "Player.LedsHint": "触摸板下方的小指示灯。",
   "Player.LedsOff": "关闭",
   "Player.LedsPatternHint": "触摸板下方的指示灯：显示玩家编号或全部亮起。",
+  "Power.KeepOnWhileCharging": "充电时不关闭",
+  "Power.KeepOnWhileChargingHint": "手柄充电或连接电源时，不会因闲置而自动关闭。",
   "Power.OffDone": "手柄已关闭。",
   "Power.OffFailed": "无法关闭手柄。按住 ø 键 10 秒即可关闭。",
   "Power.OffIdle": "手柄已在闲置 {minutes, plural, other {# 分钟}} 后关闭。",

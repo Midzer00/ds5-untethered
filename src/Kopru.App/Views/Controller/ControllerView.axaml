@@ -122,12 +122,20 @@
                     </Grid>
                   </Grid>
                   <Border BorderThickness="2,0,0,0" BorderBrush="{StaticResource BorderBrush}" Padding="12,0,0,0" Margin="0,0,0,4">
-                    <Grid Classes="settingRow compact" Name="PowerOffWhenIdleRow" ColumnDefinitions="*,Auto" IsEnabled="{Binding Settings.IdleTimerActive}"
-                          Background="Transparent" ToolTip.Tip="{Binding PowerOffWhenIdleHint}">
-                      <TextBlock Classes="label" Text="{Binding PowerOffWhenIdleLabel}" />
-                      <ToggleSwitch Grid.Column="1" Name="PowerOffWhenIdleSwitch" IsChecked="{Binding Settings.PowerOffWhenIdle}" OnContent="{x:Null}" OffContent="{x:Null}"
-                                    AutomationProperties.Name="{Binding PowerOffWhenIdleLabel}" AutomationProperties.HelpText="{Binding PowerOffWhenIdleHint}" />
-                    </Grid>
+                    <StackPanel>
+                      <Grid Classes="settingRow compact" Name="PowerOffWhenIdleRow" ColumnDefinitions="*,Auto" IsEnabled="{Binding Settings.IdleTimerActive}"
+                            Background="Transparent" ToolTip.Tip="{Binding PowerOffWhenIdleHint}">
+                        <TextBlock Classes="label" Text="{Binding PowerOffWhenIdleLabel}" />
+                        <ToggleSwitch Grid.Column="1" Name="PowerOffWhenIdleSwitch" IsChecked="{Binding Settings.PowerOffWhenIdle}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                      AutomationProperties.Name="{Binding PowerOffWhenIdleLabel}" AutomationProperties.HelpText="{Binding PowerOffWhenIdleHint}" />
+                      </Grid>
+                      <Grid Classes="settingRow compact" Name="KeepOnWhileChargingRow" ColumnDefinitions="*,Auto" IsEnabled="{Binding Settings.KeepOnWhileChargingAvailable}"
+                            Background="Transparent" ToolTip.Tip="{Binding KeepOnWhileChargingHint}">
+                        <TextBlock Classes="label" Text="{Binding KeepOnWhileChargingLabel}" />
+                        <ToggleSwitch Grid.Column="1" Name="KeepOnWhileChargingSwitch" IsChecked="{Binding Settings.KeepOnWhileCharging}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                      AutomationProperties.Name="{Binding KeepOnWhileChargingLabel}" AutomationProperties.HelpText="{Binding KeepOnWhileChargingHint}" />
+                      </Grid>
+                    </StackPanel>
                   </Border>
                 </StackPanel>
                 <Border Classes="divider" />

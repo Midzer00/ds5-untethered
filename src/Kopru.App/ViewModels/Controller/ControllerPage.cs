@@ -97,6 +97,8 @@ public sealed partial class ControllerPageViewModel : PageViewModel
 	public string PowerOffWhenIdleLabel => Text.PowerOffWhenIdleSetting();
 	public string PowerOffWhenIdleShort => Text.PowerOffWhenIdleShort();
 	public string PowerOffWhenIdleHint => Text.PowerOffWhenIdleHint();
+	public string KeepOnWhileChargingLabel => Text.KeepOnWhileCharging();
+	public string KeepOnWhileChargingHint => Text.KeepOnWhileChargingHint();
 	public string AutoLowPowerLabel => Text.AutoLowPower();
 	public string AutoLowPowerShort => Text.AutoLowPowerShort();
 	public string AutoLowPowerHint => Text.AutoLowPowerHint();

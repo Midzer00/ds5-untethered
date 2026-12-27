@@ -12,6 +12,10 @@ public static partial class Text
 
 	public static string PowerOffWhenIdleSetting(Language? l = null) => T(l, "Power.OffWhenIdleSetting");
 
+	public static string KeepOnWhileCharging(Language? l = null) => T(l, "Power.KeepOnWhileCharging");
+
+	public static string KeepOnWhileChargingHint(Language? l = null) => T(l, "Power.KeepOnWhileChargingHint");
+
 	// "Pause Haptics In Silence" (Settings, General, Power).
 	public static string PauseHapticsInSilence(Language? l = null) => T(l, "Pause.HapticsInSilence");
 

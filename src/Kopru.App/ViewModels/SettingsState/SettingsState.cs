@@ -58,6 +58,7 @@ public sealed partial class SettingsState : ViewModelBase
 			IdlePowerOffMinutes = saved.IdlePowerOffMinutes;
 			StartWithWindows = saved.StartWithWindows;
 			PowerOffWhenIdle = saved.PowerOffWhenIdle;
+			KeepOnWhileCharging = saved.KeepOnWhileCharging;
 			LowPowerOn = saved.LowPowerOn;
 			AutoLowPower = saved.AutoLowPower;
 			DsxModSupport = saved.DsxModSupport;
@@ -172,13 +173,18 @@ public sealed partial class SettingsState : ViewModelBase
 	[ObservableProperty]
 	[NotifyPropertyChangedFor(nameof(IdlePowerOffText))]
 	[NotifyPropertyChangedFor(nameof(IdleTimerActive))]
+	[NotifyPropertyChangedFor(nameof(KeepOnWhileChargingAvailable))]
 	private double _idlePowerOffMinutes = 15;
 
 	[ObservableProperty]
 	private bool _startWithWindows;
 
 	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(KeepOnWhileChargingAvailable))]
 	private bool _powerOffWhenIdle;
+
+	[ObservableProperty]
+	private bool _keepOnWhileCharging;
 
 	// DSX mod support (Settings, General): takes trigger and light commands from game mods made for DSX.
 	[ObservableProperty]
@@ -315,12 +321,13 @@ public sealed partial class SettingsState : ViewModelBase
 	public string BrightnessText => Text.PercentValue(Math.Round(Brightness));
 	public string IdlePowerOffText => IdlePowerOffMinutes < 0.5 ? Text.Never() : Text.Minutes(Math.Round(IdlePowerOffMinutes));
 	public bool IdleTimerActive => IdlePowerOffMinutes >= 0.5;
+	public bool KeepOnWhileChargingAvailable => IdleTimerActive && PowerOffWhenIdle;
 
 	protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
 	{
 		base.OnPropertyChanged(e);
 		if (_loading || _applyingProfile || string.IsNullOrEmpty(e.PropertyName) || e.PropertyName.EndsWith("Text", StringComparison.Ordinal)
-			|| e.PropertyName is nameof(LightColor) or nameof(LightIntensity) or nameof(ActiveProfileName) or nameof(ActiveProfileLine) or nameof(IdleTimerActive)
+			|| e.PropertyName is nameof(LightColor) or nameof(LightIntensity) or nameof(ActiveProfileName) or nameof(ActiveProfileLine) or nameof(IdleTimerActive) or nameof(KeepOnWhileChargingAvailable)
 			|| MicStateNames.Contains(e.PropertyName) || PadStateNames.Contains(e.PropertyName) || AudioHapticsStateNames.Contains(e.PropertyName))
 		{
 			return;
@@ -357,6 +364,7 @@ public sealed partial class SettingsState : ViewModelBase
 		Remap = Remap,
 		Gyro = Gyro,
 		PowerOffWhenIdle = PowerOffWhenIdle,
+		KeepOnWhileCharging = KeepOnWhileCharging,
 		LightOptions = LightOptions,
 		ShortcutsEnabled = ShortcutsEnabled,
 		PsOpensApp = PsOpensApp,
@@ -393,6 +401,7 @@ public sealed partial class SettingsState : ViewModelBase
 		IdlePowerOffMinutes = IdlePowerOffMinutes,
 		StartWithWindows = StartWithWindows,
 		PowerOffWhenIdle = PowerOffWhenIdle,
+		KeepOnWhileCharging = KeepOnWhileCharging,
 		LowPowerOn = LowPowerOn,
 		AutoLowPower = AutoLowPower,
 		DsxModSupport = DsxModSupport,

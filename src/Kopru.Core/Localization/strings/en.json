@@ -864,6 +864,8 @@
   "Player.LedsHint": "The small LEDs below the touchpad.",
   "Player.LedsOff": "Off",
   "Player.LedsPatternHint": "The LEDs below the touchpad: a player number or all of them.",
+  "Power.KeepOnWhileCharging": "Keep On While Charging",
+  "Power.KeepOnWhileChargingHint": "Do not turn off the controller while it is charging or plugged in.",
   "Power.OffDone": "The controller was turned off.",
   "Power.OffFailed": "Could not turn off the controller. Hold the ø button for 10 seconds to turn it off.",
   "Power.OffIdle": "The controller was turned off after {minutes, plural, one {# minute} other {# minutes}} without use.",

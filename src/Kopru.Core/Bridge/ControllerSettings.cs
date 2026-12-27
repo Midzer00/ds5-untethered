@@ -65,6 +65,9 @@ public sealed record ControllerSettings(
 	// Turn the controller off (not just report it) after IdlePowerOffMinutes without use.
 	public bool PowerOffWhenIdle { get; init; }
 
+	// Skip idle power-off while the controller is charging, full or wired.
+	public bool KeepOnWhileCharging { get; init; }
+
 	// Controller shortcuts with the PS button held (see ShortcutProcessor).
 	public bool ShortcutsEnabled { get; init; } = true;
 

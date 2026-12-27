@@ -599,14 +599,23 @@ public sealed partial class BridgeHost : IAsyncDisposable, IGameBridge
 		{
 			LowBattery?.Invoke(reading!.Value.Percent);
 		}
-		double idle = IdleMinutes;
-		if (idle > 0 && !c.IdleRaised && now - c.LastActivityAt >= TimeSpan.FromMinutes(idle))
+		bool onExternalPower = c.Session.IsWired || reading is { State: ChargeState.Charging or ChargeState.Full };
+		if (KeepOnWhileCharging && onExternalPower)
 		{
-			c.IdleRaised = true;
-			IdleTimeout?.Invoke();
-			if (PowerOffWhenIdle)
+			c.LastActivityAt = now;
+			c.IdleRaised = false;
+		}
+		else
+		{
+			double idle = IdleMinutes;
+			if (idle > 0 && !c.IdleRaised && now - c.LastActivityAt >= TimeSpan.FromMinutes(idle))
 			{
-				_ = RequestPowerOff(c, true);
+				c.IdleRaised = true;
+				IdleTimeout?.Invoke();
+				if (PowerOffWhenIdle)
+				{
+					_ = RequestPowerOff(c, true);
+				}
 			}
 		}
 		StatusUpdated?.Invoke(Status);

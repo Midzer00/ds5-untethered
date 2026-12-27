@@ -19,6 +19,9 @@ public sealed partial class BridgeHost
 	// When on, IdleTimeout also turns the controller off.
 	public bool PowerOffWhenIdle { get; set; }
 
+	// When on, external power (charging, full or wired) suppresses idle timeout and power-off.
+	public bool KeepOnWhileCharging { get; set; }
+
 	private string? pauseHapticsReason;
 
 	// "Pause Haptics In Silence" for this host's controller (null reason: off): applied to the running connection at once

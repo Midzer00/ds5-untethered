@@ -864,6 +864,8 @@
   "Player.LedsHint": "Dokunmatik yüzeyin altındaki küçük LED'ler.",
   "Player.LedsOff": "Kapalı",
   "Player.LedsPatternHint": "Dokunmatik yüzeyin altındaki LED'ler: oyuncu numarası ya da hepsi.",
+  "Power.KeepOnWhileCharging": "Şarjda Kapatma",
+  "Power.KeepOnWhileChargingHint": "Kumanda şarj olurken veya kablo takılıyken boşta kalınca kapanmaz.",
   "Power.OffDone": "Kumanda kapatıldı.",
   "Power.OffFailed": "Kumanda kapatılamadı. ø tuşunu 10 saniye basılı tutarak kapatabilirsin.",
   "Power.OffIdle": "Kumanda {minutes} dakika kullanılmadığı için kapatıldı.",

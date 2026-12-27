@@ -7,6 +7,7 @@ using Kopru.Core.Bluetooth;
 using Kopru.Core.Bridge;
 using Kopru.Core.Diagnostics;
 using Kopru.Core.Hid;
+using Kopru.Core.Protocol;
 using Kopru.Core.Setup;
 using Kopru.Core.Virtual;
 
@@ -172,6 +173,176 @@ public class ControllerPowerTests
 			Assert.Empty(power.Disconnected);
 			Assert.Equal(BridgeState.Running, host.State);
 		}
+	}
+
+	private static void WaitMonitorTicks(BridgeHost host, int count = 2)
+	{
+		int ticks = 0;
+		void OnStatus(BridgeStatus _) => Interlocked.Increment(ref ticks);
+		host.StatusUpdated += OnStatus;
+		try
+		{
+			WaitUntil(() => Volatile.Read(ref ticks) >= count);
+		}
+		finally
+		{
+			host.StatusUpdated -= OnStatus;
+		}
+	}
+
+	[Theory]
+	[InlineData(0x16)] // Charging (60%)
+	[InlineData(0x2A)] // Full (100%)
+	public async Task KeepOnWhileCharging_SuppressesIdlePowerOff_WhenChargingOrFull(byte statusByte)
+	{
+		await using BridgeHost host = Host();
+		host.IdleMinutes = 1;
+		host.PowerOffWhenIdle = true;
+		host.KeepOnWhileCharging = true;
+		int idle = 0;
+		host.IdleTimeout += () => Interlocked.Increment(ref idle);
+		RemovableLink link = new(log, "a");
+		controllers.Links.Enqueue(link);
+		await host.StartAsync();
+		WaitUntil(() => host.State == BridgeState.Running);
+
+		link.Feed(RemovableLink.Input(statusByte));
+		WaitUntil(() => host.Status.Battery != null);
+
+		time.Advance(TimeSpan.FromMinutes(5));
+		WaitMonitorTicks(host);
+
+		Assert.Equal(0, Volatile.Read(ref idle));
+		Assert.Empty(power.Disconnected);
+		Assert.Equal(BridgeState.Running, host.State);
+	}
+
+	[Theory]
+	[InlineData(0x16, false)] // Charging with toggle off still powers off
+	[InlineData(0x2A, false)] // Full with toggle off still powers off
+	[InlineData(0x05, true)]  // Discharging with toggle on still powers off
+	public async Task IdlePowerOff_StillTriggers_WhenDischargingOrToggleOff(byte statusByte, bool keepOn)
+	{
+		await using BridgeHost host = Host();
+		host.IdleMinutes = 1;
+		host.PowerOffWhenIdle = true;
+		host.KeepOnWhileCharging = keepOn;
+		int idle = 0;
+		host.IdleTimeout += () => Interlocked.Increment(ref idle);
+		RemovableLink link = new(log, "a");
+		controllers.Links.Enqueue(link);
+		await host.StartAsync();
+		WaitUntil(() => host.State == BridgeState.Running);
+
+		link.Feed(RemovableLink.Input(statusByte));
+		WaitUntil(() => host.Status.Battery != null);
+
+		time.Advance(TimeSpan.FromMinutes(2));
+		WaitUntil(() => Volatile.Read(ref idle) == 1 && !power.Disconnected.IsEmpty);
+		WaitUntil(() => host.State == BridgeState.WaitingForController);
+	}
+
+	[Fact]
+	public async Task KeepOnWhileCharging_ResetsIdleCountdown_WhenUnpluggedAfterLongIdle()
+	{
+		await using BridgeHost host = Host();
+		host.IdleMinutes = 1;
+		host.PowerOffWhenIdle = true;
+		host.KeepOnWhileCharging = true;
+		int idle = 0;
+		host.IdleTimeout += () => Interlocked.Increment(ref idle);
+		RemovableLink link = new(log, "a");
+		controllers.Links.Enqueue(link);
+		await host.StartAsync();
+		WaitUntil(() => host.State == BridgeState.Running);
+
+		link.Feed(RemovableLink.Input(0x16));
+		WaitUntil(() => host.Status.Battery?.State == ChargeState.Charging);
+
+		// Sit idle far past IdleMinutes while charging; monitor keeps refreshing LastActivityAt.
+		time.Advance(TimeSpan.FromMinutes(10));
+		WaitMonitorTicks(host);
+		Assert.Equal(0, Volatile.Read(ref idle));
+		Assert.Empty(power.Disconnected);
+
+		// Unplug with identical sticks/buttons (no input activity): countdown must start fresh.
+		link.Feed(RemovableLink.Input(0x05));
+		WaitUntil(() => host.Status.Battery?.State == ChargeState.Discharging);
+
+		time.Advance(TimeSpan.FromSeconds(30));
+		WaitMonitorTicks(host);
+		Assert.Equal(0, Volatile.Read(ref idle));
+		Assert.Empty(power.Disconnected);
+		Assert.Equal(BridgeState.Running, host.State);
+
+		// Once a full IdleMinutes passes on battery, power-off triggers.
+		time.Advance(TimeSpan.FromSeconds(40));
+		WaitUntil(() => Volatile.Read(ref idle) == 1 && !power.Disconnected.IsEmpty);
+		WaitUntil(() => host.State == BridgeState.WaitingForController);
+	}
+
+	[Fact]
+	public async Task KeepOnWhileCharging_SuppressesIdlePowerOff_WhenWiredAndUsbLevelUnknown()
+	{
+		const string btId = @"HID\{00001124-0000-1000-8000-00805F9B34FB}_VID&0002054C_PID&0CE6\wired-idle";
+		byte[] pairing = new byte[20];
+		pairing[0] = PairingInfo.ReportId;
+		for (int i = 0; i < 6; i++)
+		{
+			pairing[1 + i] = (byte)(0xA0AB51123456UL >> (8 * i));
+		}
+
+		FakeLink usb = new(Transport.Usb, UsbReports.OutputSize) { FeatureAnswer = id => id == PairingInfo.ReportId ? pairing : null };
+		CableControllerSource source = new(new EmptyControllers(), _ => usb);
+		await using BridgeHost host = new(source, new FakeIdentity(BridgeHostTests.Identity()), new FakeAttacher(log), time)
+		{
+			PollInterval = TimeSpan.FromMilliseconds(10),
+			MonitorInterval = TimeSpan.FromMilliseconds(10),
+			NoInputTimeout = Timeout.InfiniteTimeSpan,
+			OpenWiredAudio = _ => new FakeWiredAudioSink(),
+			OpenWiredMic = (_, _) => null,
+			Power = power,
+			IdleMinutes = 1,
+			PowerOffWhenIdle = true,
+			KeepOnWhileCharging = true
+		};
+		int idle = 0;
+		host.IdleTimeout += () => Interlocked.Increment(ref idle);
+
+		await host.StartAsync();
+		source.Offer([new ControllerPresence(btId, usb.Device)]);
+		WaitUntil(() => host.State == BridgeState.Running);
+		Assert.True(host.IsUsbOnly);
+
+		// Wired suppresses idle timeout even before the first USB input report arrives.
+		time.Advance(TimeSpan.FromMinutes(5));
+		WaitMonitorTicks(host);
+		Assert.Equal(0, Volatile.Read(ref idle));
+		Assert.Empty(power.Disconnected);
+
+		// USB 0x10 (charging, level unknown) also keeps the controller on.
+		byte[] report = new byte[UsbReports.InputSize];
+		report[0] = UsbReports.InputId;
+		report[1] = report[2] = report[3] = report[4] = 0x80;
+		report[53] = 0x10;
+		usb.Feed(report);
+		WaitUntil(() => host.Status.Battery is { State: ChargeState.Charging, LevelKnown: false });
+
+		time.Advance(TimeSpan.FromMinutes(5));
+		WaitMonitorTicks(host);
+		Assert.Equal(0, Volatile.Read(ref idle));
+		Assert.Empty(power.Disconnected);
+		Assert.Equal(BridgeState.Running, host.State);
+		await host.StopAsync();
+	}
+
+	private sealed class EmptyControllers : IControllerSource
+	{
+		public IHidLink? TryOpen() => null;
+
+		public IReadOnlyList<ControllerPresence> Enumerate() => [];
+
+		public IHidLink? TryOpen(string id) => null;
 	}
 }
 

@@ -45,6 +45,8 @@ public class LowPowerTests
 		Assert.Equal(User.LightbarColour, s.LightbarColour);
 		Assert.Equal(User.Tuning, s.Tuning);
 		Assert.Equal(User.FallbackTrigger, s.FallbackTrigger);
+		Assert.False(s.KeepOnWhileCharging);
+		Assert.True(LowPower.Apply(User with { KeepOnWhileCharging = true }, true).KeepOnWhileCharging);
 	}
 
 	[Fact]
