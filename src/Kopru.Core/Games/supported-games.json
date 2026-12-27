@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-07",
+  "updated": "2026-12-28",
   "games": [
     {
       "name": "007 First Light",
@@ -2416,12 +2416,14 @@
     },
     {
       "name": "Zenless Zone Zero",
-      "exe": [],
+      "exe": [
+        "ZenlessZoneZero.exe"
+      ],
       "steamAppId": 4162040,
       "haptics": true,
       "adaptiveTriggers": true,
-      "exeConfidence": null,
-      "notes": "Added from PCGamingWiki; exe name unknown"
+      "exeConfidence": "high",
+      "notes": "Added from PCGamingWiki; exe confirmed on Mainland China install"
     }
   ]
 }

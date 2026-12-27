@@ -241,6 +241,37 @@ public class InstalledGameFinderTests
 	}
 
 	[Fact]
+	public void AddedFolder_FindsZenlessZoneZeroFromEmbeddedCatalogByExe()
+	{
+		files.File(@"D:\GameStart\ZenlessZoneZero Game\ZenlessZoneZero.exe");
+
+		InstalledGame only = Assert.Single(Finder().Scan(GameCatalog.LoadEmbedded(), [@"D:\GameStart"]).Games);
+
+		Assert.Equal("Zenless Zone Zero", only.Game.Name);
+		Assert.Equal(InstalledSource.Folder, only.Source);
+		Assert.Equal(@"D:\GameStart\ZenlessZoneZero Game", only.Folder);
+	}
+
+	[Fact]
+	public void AddedFolder_SearchesTwoLevelsDeep_WhileDriveRootsStopAtOne()
+	{
+		files.Drives.Add(@"D:\");
+		files.File(@"D:\HoYoPlay\games\ZenlessZoneZero Game\ZenlessZoneZero.exe");
+		files.File(@"D:\HoYoPlay\too\deep\AlanWake2\AlanWake2.exe");
+		files.File(@"D:\Games\Launcher\AlanWake2\AlanWake2.exe");
+
+		InstalledGameFinder finder = Finder();
+		GameCatalog catalog = GameCatalog.LoadEmbedded();
+
+		Assert.Empty(finder.Scan(catalog).Games);
+
+		InstalledGame only = Assert.Single(finder.Scan(catalog, [@"D:\HoYoPlay"]).Games);
+		Assert.Equal("Zenless Zone Zero", only.Game.Name);
+		Assert.Equal(InstalledSource.Folder, only.Source);
+		Assert.Equal(@"D:\HoYoPlay\games\ZenlessZoneZero Game", only.Folder);
+	}
+
+	[Fact]
 	public void SeenGames_CountWhileTheirFolderExists()
 	{
 		files.Dir(@"H:\Somewhere\RT");

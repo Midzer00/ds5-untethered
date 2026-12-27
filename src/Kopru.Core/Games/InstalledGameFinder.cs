@@ -89,8 +89,8 @@ public interface IUninstallEntries
 
 // Finds the supported games installed on this PC, from (1) the Steam libraries (appmanifest_<id>.acf), (2) the Epic Games
 // Launcher manifests (*.item), (3) the Windows uninstall keys (GOG and others, by the whole normalised name), (4) game
-// folders: one level inside a "Games", "Oyunlar", "Game" or "Oyun" folder at the root of each fixed drive and inside the
-// folders the user added (by folder name or a catalog exe at the top or in Binaries\Win64), (5) games the watcher saw
+// folders: one level inside a "Games", "Oyunlar", "Game" or "Oyun" folder at the root of each fixed drive and up to two
+// levels in added folders (by folder name or a catalog exe at the top or in Binaries\Win64), (5) games the watcher saw
 // running before, while their folder still exists. Never walks a whole drive: directory listings only; unreadable places
 // are skipped quietly. Names match like the watcher's name fallback: GameCatalog.NormalizeName, the whole name, at least
 // GameCatalog.MinNameLength characters. Besides the catalog games, the other games Steam and Epic report installed are
@@ -392,7 +392,8 @@ public sealed class InstalledGameFinder(IInstallFileSystem files, IUninstallEntr
 		}
 	}
 
-	// Game folders: the sub-folders of each root (and an added folder itself), by name or by a catalog exe inside.
+	// Game folders: one level inside each drive's game root, and an added folder itself plus up to two levels inside it,
+	// by name or by a catalog exe inside.
 	private IEnumerable<(CatalogGame, string)> Folders(GameCatalog catalog, Dictionary<string, CatalogGame> names, IReadOnlyList<string> extra)
 	{
 		var roots = new List<string>();
@@ -407,17 +408,23 @@ public sealed class InstalledGameFinder(IInstallFileSystem files, IUninstallEntr
 			}
 		}
 		var candidates = new List<string>();
-		foreach (string added in extra.Where(f => !string.IsNullOrWhiteSpace(f)))
+		var addedChildren = new List<string>();
+		foreach (string added in extra.Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase))
 		{
 			if (Safe(() => files.DirectoryExists(added)))
 			{
 				candidates.Add(added);
-				roots.Add(added);
+				addedChildren.AddRange(List(() => files.Directories(added)));
 			}
 		}
 		foreach (string root in roots.Distinct(StringComparer.OrdinalIgnoreCase))
 		{
 			candidates.AddRange(List(() => files.Directories(root)));
+		}
+		candidates.AddRange(addedChildren);
+		foreach (string child in addedChildren.Distinct(StringComparer.OrdinalIgnoreCase))
+		{
+			candidates.AddRange(List(() => files.Directories(child)));
 		}
 		foreach (string folder in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
 		{
