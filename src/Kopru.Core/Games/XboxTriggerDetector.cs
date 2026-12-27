@@ -63,4 +63,39 @@ public sealed class XboxTriggerDetector
 		}
 		return learned.Remove(key);
 	}
+
+	public bool ApplyKeyChanges(IEnumerable<GameKeyChange> changes)
+	{
+		bool changed = false;
+		foreach (GameKeyChange change in changes)
+		{
+			if (string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
+			{
+				continue;
+			}
+			if (string.Equals(evidenceKey, change.OldKey, StringComparison.OrdinalIgnoreCase))
+			{
+				evidenceKey = change.NewKey;
+			}
+			if (!learned.Remove(change.OldKey))
+			{
+				continue;
+			}
+			changed = true;
+			if (!string.IsNullOrWhiteSpace(change.NewKey))
+			{
+				learned.Add(change.NewKey);
+			}
+		}
+		return changed;
+	}
+
+	public bool PruneUnknown(Func<string, bool> isKnown)
+	{
+		if (evidenceKey != null && !isKnown(evidenceKey))
+		{
+			evidenceKey = null;
+		}
+		return learned.RemoveWhere(k => !isKnown(k)) > 0;
+	}
 }

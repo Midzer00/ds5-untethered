@@ -282,6 +282,151 @@ public class GameModeTests
 		Assert.Equal("Assetto Corsa Competizione", games.State.Name);
 	}
 
+	[Fact]
+	public void SetCatalog_ReconcilesRemovedRenamedAndAddedKeys_AndOrdersEvents()
+	{
+		var before = new GameCatalog(
+		[
+			new CatalogGame("Control", ["Control.exe"], 870780, true, true),
+			new CatalogGame("Overlap Game", ["overlap.exe"], 500001, true, true),
+			new CatalogGame("Old Name", ["renamed.exe"], 600002, true, true),
+			new CatalogGame("Non-Steam Removed", ["nonsteam.exe"], null, true, true),
+			new CatalogGame("Fortnite", ["FortniteClient.exe"], null, true, true),
+			new CatalogGame("User Match", ["usermatch.exe"], 700003, true, true),
+			new CatalogGame("Returnal", ["Returnal-Win64-Shipping.exe"], 1649240, true, true)
+		]);
+		var after = new GameCatalog(
+		[
+			new CatalogGame("New Name", ["renamed.exe"], 600002, true, true),
+			new CatalogGame("Added Steam Game", ["added.exe"], 800004, true, true),
+			new CatalogGame("Returnal", ["Returnal-Win64-Shipping.exe"], 1649240, true, true)
+		]);
+
+		var watcher = new GameWatcher(before, new FakeProcesses());
+		var games = new GameModeController(before, watcher, null);
+		games.TriggerGames = new XboxTriggerGames([new XboxTriggerGame("Fortnite", null, ["FortniteClient.exe"])]);
+		games.LoadMemory(new GameMemory(
+			[new UserGame("My User Match", @"D:\Games\usermatch.exe")],
+			PadTypes: new Dictionary<string, Kopru.Core.Virtual.VirtualPadType>(StringComparer.OrdinalIgnoreCase)
+			{
+				["Control"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
+				["Overlap Game"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
+				["steam:500001"] = Kopru.Core.Virtual.VirtualPadType.DualShock4,
+				["Old Name"] = Kopru.Core.Virtual.VirtualPadType.DualShock4,
+				["Non-Steam Removed"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
+				["Fortnite"] = Kopru.Core.Virtual.VirtualPadType.XboxSeries,
+				["User Match"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
+				["steam:800004"] = Kopru.Core.Virtual.VirtualPadType.DualShock4
+			},
+			NativeGames: ["Control", "Old Name", "Non-Steam Removed", "steam:800004"],
+			XboxTriggerGames: ["Control", "Old Name", "Non-Steam Removed", "steam:800004"]));
+
+		var order = new List<string>();
+		IReadOnlyList<GameKeyChange>? received = null;
+		games.CatalogKeysChanged += changes =>
+		{
+			order.Add("keys");
+			received = changes;
+		};
+		games.CatalogChanged += () => order.Add("catalog");
+		games.MemoryChanged += () => order.Add("memory");
+
+		games.SetCatalog(after);
+
+		Assert.Equal(["keys", "catalog", "memory"], order);
+		Assert.NotNull(received);
+
+		// Steam catalog removal migrates pad type & Xbox triggers to steam:<id>, but never marks steam:<id> as native DualSense.
+		Assert.Null(games.PadChoiceFor("Control"));
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, games.PadChoiceFor("steam:870780"));
+		Assert.DoesNotContain("Control", games.NativeGames, StringComparer.OrdinalIgnoreCase);
+		Assert.DoesNotContain("steam:870780", games.NativeGames, StringComparer.OrdinalIgnoreCase);
+		Assert.Contains("steam:870780", games.LearnedTriggerGames, StringComparer.OrdinalIgnoreCase);
+		Assert.DoesNotContain("Control", games.LearnedTriggerGames, StringComparer.OrdinalIgnoreCase);
+
+		// Removal does not overwrite an existing steam:<id> pad choice.
+		Assert.Null(games.PadChoiceFor("Overlap Game"));
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.DualShock4, games.PadChoiceFor("steam:500001"));
+
+		// Catalog rename (same SteamAppId) migrates pad type, native status, and trigger rumble.
+		Assert.Null(games.PadChoiceFor("Old Name"));
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.DualShock4, games.PadChoiceFor("New Name"));
+		Assert.Contains("New Name", games.NativeGames, StringComparer.OrdinalIgnoreCase);
+		Assert.DoesNotContain("Old Name", games.NativeGames, StringComparer.OrdinalIgnoreCase);
+		Assert.Contains("New Name", games.LearnedTriggerGames, StringComparer.OrdinalIgnoreCase);
+
+		// Non-Steam catalog removal prunes all stores.
+		Assert.Null(games.PadChoiceFor("Non-Steam Removed"));
+		Assert.DoesNotContain("Non-Steam Removed", games.NativeGames, StringComparer.OrdinalIgnoreCase);
+		Assert.DoesNotContain("Non-Steam Removed", games.LearnedTriggerGames, StringComparer.OrdinalIgnoreCase);
+
+		// Unprefixed XboxTriggerGame survives removal from supported-games.
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.XboxSeries, games.PadChoiceFor("Fortnite"));
+
+		// Removed catalog game backed by a UserGame migrates to the user game's exe key.
+		Assert.Null(games.PadChoiceFor("User Match"));
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, games.PadChoiceFor("usermatch.exe"));
+
+		// Newly added Steam catalog game migrates steam:<id> settings to the catalog name.
+		Assert.Null(games.PadChoiceFor("steam:800004"));
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.DualShock4, games.PadChoiceFor("Added Steam Game"));
+		Assert.Contains("Added Steam Game", games.NativeGames, StringComparer.OrdinalIgnoreCase);
+		Assert.Contains("Added Steam Game", games.LearnedTriggerGames, StringComparer.OrdinalIgnoreCase);
+	}
+
+	[Fact]
+	public void PruneUnknownGameKeys_PreservesValidAndExternalKeys_AndNoOpsOnEmptyCatalog()
+	{
+		var catalog = new GameCatalog(
+		[
+			new CatalogGame("Star Wars Jedi: Fallen Order", ["starwarsjedifallenorder.exe"], 1172380, true, true),
+			new CatalogGame("Returnal", ["Returnal-Win64-Shipping.exe"], 1649240, true, true)
+		]);
+		var games = new GameModeController(catalog, new GameWatcher(catalog, new FakeProcesses()), null);
+		games.TriggerGames = new XboxTriggerGames([new XboxTriggerGame("Fortnite", null, ["FortniteClient.exe"])]);
+		games.LoadMemory(new GameMemory(
+			[new UserGame("My Indie", @"D:\Games\myindie.exe")],
+			PadTypes: new Dictionary<string, Kopru.Core.Virtual.VirtualPadType>(StringComparer.OrdinalIgnoreCase)
+			{
+				["Control"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
+				["Removed Game: Director's Cut"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
+				["Star Wars Jedi: Fallen Order"] = Kopru.Core.Virtual.VirtualPadType.DualSense,
+				["steam:870780"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
+				["steam:999999"] = Kopru.Core.Virtual.VirtualPadType.DualShock4,
+				["epic:Foo"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
+				["Fortnite"] = Kopru.Core.Virtual.VirtualPadType.XboxSeries,
+				["myindie.exe"] = Kopru.Core.Virtual.VirtualPadType.Xbox360
+			},
+			NativeGames: ["Control", "Removed Game: Director's Cut", "steam:870780", "myindie.exe"],
+			XboxTriggerGames: ["Control", "Fortnite", "epic:Foo"]));
+
+		int memoryChanged = 0;
+		games.MemoryChanged += () => memoryChanged++;
+
+		Assert.True(games.PruneUnknownGameKeys());
+		Assert.Equal(1, memoryChanged);
+
+		Assert.Null(games.PadChoiceFor("Control"));
+		Assert.Null(games.PadChoiceFor("Removed Game: Director's Cut"));
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.DualSense, games.PadChoiceFor("Star Wars Jedi: Fallen Order"));
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, games.PadChoiceFor("steam:870780"));
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.DualShock4, games.PadChoiceFor("steam:999999"));
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, games.PadChoiceFor("epic:Foo"));
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.XboxSeries, games.PadChoiceFor("Fortnite"));
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, games.PadChoiceFor("myindie.exe"));
+
+		Assert.Equal(["myindie.exe", "steam:870780"], games.NativeGames);
+		Assert.Equal(["epic:Foo", "Fortnite"], games.LearnedTriggerGames);
+		Assert.False(games.PruneUnknownGameKeys());
+
+		// Empty catalog must never prune anything.
+		var empty = new GameModeController(GameCatalog.Empty, new GameWatcher(GameCatalog.Empty, new FakeProcesses()), null);
+		empty.LoadMemory(new GameMemory([],
+			PadTypes: new Dictionary<string, Kopru.Core.Virtual.VirtualPadType> { ["Control"] = Kopru.Core.Virtual.VirtualPadType.Xbox360 }));
+		Assert.False(empty.PruneUnknownGameKeys());
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, empty.PadChoiceFor("Control"));
+	}
+
 	private static (GameModeController, FakeProcesses) Setup()
 	{
 		var processes = new FakeProcesses();

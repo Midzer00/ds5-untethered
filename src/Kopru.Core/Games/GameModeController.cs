@@ -76,12 +76,26 @@ public sealed partial class GameModeController
 		}
 	}
 
-	// Swaps in an updated supported games list: the watcher matches with it from now on. Raises CatalogChanged.
+	// Swaps in an updated supported games list: migrates or prunes stored per-game keys, updates the watcher, and raises
+	// CatalogKeysChanged before CatalogChanged so listeners reconcile their stores before UI rebuilds.
 	public void SetCatalog(GameCatalog updated)
 	{
+		IReadOnlyList<GameKeyChange> changes;
+		bool memoryChanged = false;
 		lock (gate)
 		{
+			GameCatalog previous = catalog;
 			catalog = updated;
+			changes = GameKeyChanges.ComputeCatalogChanges(previous, updated, triggerGames, userGames);
+			if (changes.Count > 0)
+			{
+				memoryChanged |= padTypes.ApplyKeyChanges(changes);
+				// Removing a game from the catalog means it does not support DualSense natively: migrate only to a catalog key.
+				IEnumerable<GameKeyChange> nativeChanges = changes.Select(c =>
+					c.NewKey != null && updated.FindByKey(c.NewKey) != null ? c : c with { NewKey = null });
+				memoryChanged |= native.ApplyKeyChanges(nativeChanges);
+				memoryChanged |= xboxTriggers.ApplyKeyChanges(changes);
+			}
 			if (active != null)
 			{
 				active = active with { Match = updated.Find(active.Exe) ?? active.Match };
@@ -91,12 +105,55 @@ public sealed partial class GameModeController
 		{
 			gameWatcher.Catalog = updated;
 		}
+		if (changes.Count > 0)
+		{
+			CatalogKeysChanged?.Invoke(changes);
+		}
 		CatalogChanged?.Invoke();
+		if (memoryChanged)
+		{
+			MemoryChanged?.Invoke();
+		}
 		Apply();
 	}
 
+	// Raised before CatalogChanged when SetCatalog adds, renames or removes catalog keys.
+	public event Action<IReadOnlyList<GameKeyChange>>? CatalogKeysChanged;
+
 	// The supported games list was replaced (SetCatalog).
 	public event Action? CatalogChanged;
+
+	// Whether a stored per-game key is still known to the current catalog, Xbox trigger list, user games, or an external launcher.
+	public bool IsKnownOrExternalKey(string key)
+	{
+		lock (gate)
+		{
+			return GameKeyChanges.IsKnownOrExternalKey(key, catalog, triggerGames, userGames);
+		}
+	}
+
+	// Drops unreachable keys from controller-owned per-game stores (no-op when the catalog is empty).
+	public bool PruneUnknownGameKeys()
+	{
+		bool changed = false;
+		lock (gate)
+		{
+			if (catalog.Games.Count == 0)
+			{
+				return false;
+			}
+			bool IsKnown(string key) => GameKeyChanges.IsKnownOrExternalKey(key, catalog, triggerGames, userGames);
+			changed |= padTypes.PruneUnknown(IsKnown);
+			changed |= native.PruneUnknown(IsKnown);
+			changed |= xboxTriggers.PruneUnknown(IsKnown);
+		}
+		if (changed)
+		{
+			MemoryChanged?.Invoke();
+			ApplyPad(false);
+		}
+		return changed;
+	}
 
 	public GameModeState State
 	{

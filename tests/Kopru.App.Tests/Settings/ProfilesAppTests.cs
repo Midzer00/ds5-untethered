@@ -117,6 +117,116 @@ public class ProfilesAppTests
 	}
 
 	[AvaloniaFact]
+	public void Startup_PrunesOrphanedCatalogKeys_PreservesValidAndExternalKeys_AndPersists()
+	{
+		Language? previousLanguage = Localizer.Chosen;
+		Localizer.Chosen = Language.English;
+		try
+		{
+			var controlProfile = new ControllerProfile("control-prof", "Control", new ProfileValues { GameHapticsLevel = 180 });
+			var otherProfile = new ControllerProfile("other-prof", "Other", new ProfileValues { GameHapticsLevel = 120 });
+			var initial = new AppSettings
+			{
+				Language = "en",
+				UnifiedProfile = true,
+				Profiles = [new ControllerProfile(ProfileBook.DefaultId, "Default", new ProfileValues()), controlProfile, otherProfile],
+				ActiveProfile = ProfileBook.DefaultId,
+				UserGames = [new Kopru.Core.Games.UserGame("My Indie", @"D:\Games\myindie.exe")],
+				GameProfiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+				{
+					["Control"] = controlProfile.Id,
+					["steam:870780"] = controlProfile.Id,
+					["Gone Game: Special Edition"] = otherProfile.Id,
+					["steam:999999"] = otherProfile.Id,
+					["epic:Foo"] = otherProfile.Id,
+					["Fortnite"] = otherProfile.Id,
+					["myindie.exe"] = otherProfile.Id,
+					["Returnal"] = otherProfile.Id
+				},
+				GamePadTypes = new Dictionary<string, Kopru.Core.Virtual.VirtualPadType>(StringComparer.OrdinalIgnoreCase)
+				{
+					["Control"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
+					["steam:870780"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
+					["steam:999999"] = Kopru.Core.Virtual.VirtualPadType.DualShock4,
+					["epic:Foo"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
+					["Fortnite"] = Kopru.Core.Virtual.VirtualPadType.XboxSeries,
+					["myindie.exe"] = Kopru.Core.Virtual.VirtualPadType.Xbox360
+				},
+				NativeGames = ["Control", "steam:870780"],
+				XboxTriggerGames = ["Control", "Fortnite"],
+				StartFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+				{
+					["Control"] = @"D:\Games\Control\Control.exe",
+					["steam:870780"] = @"D:\Games\Control\Control.exe",
+					["epic:Foo"] = @"D:\Epic\Foo\Foo.exe"
+				},
+				SeenGames =
+				[
+					new Kopru.Core.Games.SeenGame("Control", @"D:\Games\Control"),
+					new Kopru.Core.Games.SeenGame("Returnal", @"D:\Games\Returnal")
+				]
+			};
+			var store = new MemorySettingsStore(initial);
+			var fake = new FakeControllerService(animate: false);
+			fake.Games.TriggerGames = new Kopru.Core.Games.XboxTriggerGames(
+				[new Kopru.Core.Games.XboxTriggerGame("Fortnite", null, ["FortniteClient.exe"])]);
+
+			var state = new SettingsState(fake, store);
+
+			// Orphaned catalog keys are gone; valid catalog, external launcher, non-Steam Xbox trigger, and user keys survive.
+			Assert.Null(state.Profiles.ProfileForGame("Control"));
+			Assert.Null(state.Profiles.ProfileForGame("Gone Game: Special Edition"));
+			Assert.Equal(controlProfile.Id, state.Profiles.ProfileForGame("steam:870780"));
+			Assert.Equal(otherProfile.Id, state.Profiles.ProfileForGame("steam:999999"));
+			Assert.Equal(otherProfile.Id, state.Profiles.ProfileForGame("epic:Foo"));
+			Assert.Equal(otherProfile.Id, state.Profiles.ProfileForGame("Fortnite"));
+			Assert.Equal(otherProfile.Id, state.Profiles.ProfileForGame("myindie.exe"));
+			Assert.Equal(otherProfile.Id, state.Profiles.ProfileForGame("Returnal"));
+
+			Assert.Null(fake.Games.PadChoiceFor("Control"));
+			Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, fake.Games.PadChoiceFor("steam:870780"));
+			Assert.Equal(Kopru.Core.Virtual.VirtualPadType.DualShock4, fake.Games.PadChoiceFor("steam:999999"));
+			Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, fake.Games.PadChoiceFor("epic:Foo"));
+			Assert.Equal(Kopru.Core.Virtual.VirtualPadType.XboxSeries, fake.Games.PadChoiceFor("Fortnite"));
+			Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, fake.Games.PadChoiceFor("myindie.exe"));
+
+			Assert.Equal(["steam:870780"], fake.Games.NativeGames);
+			Assert.Equal(["Fortnite"], fake.Games.LearnedTriggerGames);
+			Assert.Null(state.StartFileFor("Control"));
+			Assert.Equal(@"D:\Games\Control\Control.exe", state.StartFileFor("steam:870780"));
+			Assert.Equal(@"D:\Epic\Foo\Foo.exe", state.StartFileFor("epic:Foo"));
+			Assert.Equal([new Kopru.Core.Games.SeenGame("Returnal", @"D:\Games\Returnal")], state.SeenGames);
+
+			// UI shows 1 game using the profile (not 2) and GamePanel does not mark it shared.
+			ProfileItemViewModel item = state.ProfilesPanel.Items.Single(i => i.Id == controlProfile.Id);
+			Assert.Equal(Text.ProfileGames(1), item.GamesText);
+
+			var panel = new GamePanelViewModel(state, () => fake.Games.ActiveGame?.Key)
+			{
+				Game = new GameItemViewModel(new Kopru.Core.Games.KnownGame("Control", "", false, false, false, null, "steam:870780"), fake.Games)
+				{
+					Found = new Kopru.Core.Games.FoundGame("Control", Kopru.Core.Games.InstalledSource.Steam, @"D:\Games\Control", "870780"),
+					Profile = new GameProfilePicker(state, "steam:870780")
+				}
+			};
+			Assert.False(panel.IsProfileShared);
+
+			// Reconciliation scheduled a save without any user edit.
+			int savesBefore = store.Saves;
+			state.SaveNow();
+			Assert.Equal(savesBefore + 1, store.Saves);
+			AppSettings persisted = store.Load()!;
+			Assert.DoesNotContain("Control", persisted.GameProfiles!.Keys, StringComparer.OrdinalIgnoreCase);
+			Assert.DoesNotContain("Gone Game: Special Edition", persisted.GameProfiles.Keys, StringComparer.OrdinalIgnoreCase);
+			Assert.Equal(controlProfile.Id, persisted.GameProfiles["steam:870780"]);
+		}
+		finally
+		{
+			Localizer.Chosen = previousLanguage;
+		}
+	}
+
+	[AvaloniaFact]
 	public void KnownGame_ActivatesItsProfile_OtherwiseTheDefault()
 	{
 		var fake = new FakeControllerService(animate: false);

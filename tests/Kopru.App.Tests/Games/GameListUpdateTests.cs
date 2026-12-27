@@ -148,6 +148,56 @@ public sealed class GameListUpdateTests : IDisposable
 	}
 
 	[AvaloniaFact]
+	public async Task LiveCatalogUpdate_RemovingSteamGame_ReconcilesProfilesPadTypesSeenGamesAndPanel()
+	{
+		string beforeJson = NewerList(0, "2098-01-01").Replace("\"games\": [",
+			"""
+			"games": [{ "name": "Control", "exe": ["Control.exe"], "steamAppId": 870780, "haptics": true, "adaptiveTriggers": true },
+			""");
+		var fake = new FakeControllerService(animate: false);
+		fake.Games.SetCatalog(GameCatalog.Parse(beforeJson));
+		var store = new MemoryStore(new AppSettings { AutoUpdateGameList = false });
+		MainWindowViewModel vm = Window(fake, Updater(NewerList(1, "2099-01-01")), store);
+
+		var controlProfile = vm.Settings.Profiles.Create("Control", vm.Settings.CaptureValues())!;
+		vm.Settings.Profiles.AssignGame("Control", controlProfile.Id);
+		fake.Games.SetPadType("Control", Kopru.Core.Virtual.VirtualPadType.Xbox360);
+		vm.Settings.SetStartFile("Control", @"D:\Games\Control\Control.exe");
+		vm.Settings.RememberSeenGame("Control", @"D:\Games\Control");
+		vm.Settings.RememberSeenGame("Returnal", @"D:\Games\Returnal");
+
+		await vm.SupportedGames.UpdateListCommand.ExecuteAsync(null);
+		vm.Settings.SaveNow();
+
+		// Control moved cleanly to steam:870780 without leaving a duplicate orphaned entry.
+		Assert.Null(vm.Settings.Profiles.ProfileForGame("Control"));
+		Assert.Equal(controlProfile.Id, vm.Settings.Profiles.ProfileForGame("steam:870780"));
+		Assert.Null(fake.Games.PadChoiceFor("Control"));
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, fake.Games.PadChoiceFor("steam:870780"));
+		Assert.Null(vm.Settings.StartFileFor("Control"));
+		Assert.Equal(@"D:\Games\Control\Control.exe", vm.Settings.StartFileFor("steam:870780"));
+		Assert.DoesNotContain(vm.Settings.SeenGames, s => s.Name == "Control");
+		Assert.Contains(vm.Settings.SeenGames, s => s.Name == "Returnal");
+
+		ProfileItemViewModel profileItem = vm.Settings.ProfilesPanel.Items.Single(i => i.Id == controlProfile.Id);
+		Assert.Equal(Text.ProfileGames(1), profileItem.GamesText);
+
+		var panel = new GamePanelViewModel(vm.Settings, () => fake.Games.ActiveGame?.Key)
+		{
+			Game = new GameItemViewModel(new KnownGame("Control", "", false, false, false, null, "steam:870780"), fake.Games)
+			{
+				Found = new FoundGame("Control", InstalledSource.Steam, @"D:\Games\Control", "870780"),
+				Profile = new GameProfilePicker(vm.Settings, "steam:870780")
+			}
+		};
+		Assert.False(panel.IsProfileShared);
+
+		AppSettings persisted = store.Load()!;
+		Assert.DoesNotContain("Control", persisted.GameProfiles!.Keys, StringComparer.OrdinalIgnoreCase);
+		Assert.Equal(controlProfile.Id, persisted.GameProfiles["steam:870780"]);
+	}
+
+	[AvaloniaFact]
 	public void NoUpdater_HidesTheButton()
 	{
 		var vm = new MainWindowViewModel(Fake());
