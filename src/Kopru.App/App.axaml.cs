@@ -130,6 +130,16 @@ public partial class App : Application
 
 		var window = new MainWindow { DataContext = vm };
 		window.FitToScreen();
+		var feedback = new KeyboardMouseFeedback(window, manager.Hosts);
+		feedback.SetEnabled(vm.Settings.PauseFeedbackOnKeyboardMouse);
+		vm.Settings.PropertyChanged += (_, e) =>
+		{
+			if (e.PropertyName == nameof(SettingsState.PauseFeedbackOnKeyboardMouse))
+			{
+				feedback.SetEnabled(vm.Settings.PauseFeedbackOnKeyboardMouse);
+			}
+		};
+		desktop.Exit += (_, _) => feedback.SetEnabled(false);
 		// Shows the window in front also from the background (PS tap, second start, toast) and hides it again.
 		var presenter = new MainWindowPresenter(new AvaloniaPresentedWindow(window), new Win32ForegroundWindows());
 		var shell = new DesktopShell(desktop, window, vm, presenter);

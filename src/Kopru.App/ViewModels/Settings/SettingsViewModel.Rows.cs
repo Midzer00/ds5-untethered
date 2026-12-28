@@ -18,6 +18,9 @@ public sealed partial class SettingsViewModel
 	public string BridgeRowShort => Text.BridgeRowShort();
 	public string BridgeRowHint => Text.BridgeRowHint();
 	public string PauseHapticsShort => Text.PauseHapticsInSilenceShort();
+	public string KeyboardMouseFeedbackLabel => Text.KeyboardMouseFeedback().Label;
+	public string KeyboardMouseFeedbackShort => Text.KeyboardMouseFeedback().Short;
+	public string KeyboardMouseFeedbackHint => Text.KeyboardMouseFeedback().Hint;
 	public string AudioOutputShort => Text.AudioOutputShort();
 	public string AudioInputShort => Text.AudioInputShort();
 	public string MicSendShort => Text.MicSendShort();

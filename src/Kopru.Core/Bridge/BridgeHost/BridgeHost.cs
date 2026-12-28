@@ -74,6 +74,12 @@ public sealed partial class BridgeHost : IAsyncDisposable, IGameBridge
 
 	private Connection? current;
 
+	// The window only signals activity. Apply it on the next physical report, after relaying that
+	// report to the game. Each pad can take feedback back independently, including a held button.
+	private volatile bool keyboardMouseActive;
+
+	public void SetKeyboardMouseActive(bool active) => keyboardMouseActive = active;
+
 	private BridgeState state = BridgeState.Stopped;
 
 	private BridgeError lastError;
@@ -869,6 +875,11 @@ public sealed partial class BridgeHost : IAsyncDisposable, IGameBridge
 		{
 			Protocol.InputState input = Session.LastInput;
 			Latency.Record(Session.LastReadTicks, input.Sequence, input.SensorTicks, System.Diagnostics.Stopwatch.GetTimestamp());
+			if (host.keyboardMouseActive && InputActivity.Engaged(body))
+			{
+				host.keyboardMouseActive = false;
+			}
+			Session.SetFeedbackPaused(host.keyboardMouseActive);
 			host.RawInput?.Invoke(body);
 			if (InputActivity.Changed(lastActivityInput, body))
 			{

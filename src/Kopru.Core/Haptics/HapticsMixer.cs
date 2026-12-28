@@ -58,6 +58,21 @@ public sealed class HapticsMixer
 		}
 	}
 
+	private bool muted;
+
+	// Keep the stream clock (including speaker and mic) running. Drop queued samples and the
+	// fade tail on both edges so a short hit never plays when switching back to the pad.
+	internal void SetMuted(bool value)
+	{
+		lock (gate)
+		{
+			muted = value;
+			head = count = audible = fadeIn = fadeOut = gapFrames = 0;
+			lastLeft = lastRight = fadeFromLeft = fadeFromRight = 0;
+			holding = false;
+		}
+	}
+
 	public void Push(sbyte left, sbyte right)
 	{
 		lock (gate)
@@ -331,6 +346,10 @@ public sealed class HapticsMixer
 
 	private void Add(sbyte left, sbyte right)
 	{
+		if (muted)
+		{
+			left = right = 0;
+		}
 		if (count == MaxFrames)
 		{
 			(sbyte l, sbyte r) = ring[head];

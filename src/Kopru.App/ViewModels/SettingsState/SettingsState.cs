@@ -62,6 +62,7 @@ public sealed partial class SettingsState : ViewModelBase
 			AutoLowPower = saved.AutoLowPower;
 			DsxModSupport = saved.DsxModSupport;
 			PauseHapticsInSilence = saved.PauseHapticsInSilence;
+			PauseFeedbackOnKeyboardMouse = saved.PauseFeedbackOnKeyboardMouse;
 			CableMode = saved.CableMode is { } c && Enum.IsDefined(c) ? c : DefaultCableMode;
 			Tuning = saved.Tuning ?? InputTuning.Default;
 			Remap = saved.Remap ?? RemapSettings.Default;
@@ -187,6 +188,9 @@ public sealed partial class SettingsState : ViewModelBase
 	// "Pause Haptics In Silence" (Settings, General, Power): no haptics reports while the game is silent. Not per profile.
 	[ObservableProperty]
 	private bool _pauseHapticsInSilence;
+
+	[ObservableProperty]
+	private bool _pauseFeedbackOnKeyboardMouse;
 
 	// Notifications and the tray (see NotificationCenter).
 	[ObservableProperty]
@@ -397,6 +401,7 @@ public sealed partial class SettingsState : ViewModelBase
 		AutoLowPower = AutoLowPower,
 		DsxModSupport = DsxModSupport,
 		PauseHapticsInSilence = PauseHapticsInSilence,
+		PauseFeedbackOnKeyboardMouse = PauseFeedbackOnKeyboardMouse,
 		CableMode = CableMode == DefaultCableMode ? null : CableMode,
 		Tuning = Tuning,
 		Remap = Remap,

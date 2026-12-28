@@ -10,6 +10,24 @@ public static class InputActivity
 
 	public const int StickTolerance = 12;
 
+	// For feedback switching, a held control counts, returning it to rest does not. Ignore
+	// motion sensors, the reserved button bit, small stick drift and resting trigger noise.
+	internal static bool Engaged(ReadOnlySpan<byte> body)
+	{
+		if (body.Length < Size)
+		{
+			return false;
+		}
+		for (int i = 0; i < 4; i++)
+		{
+			if (Math.Abs(body[i] - 128) > StickTolerance)
+			{
+				return true;
+			}
+		}
+		return body[4] > 3 || body[5] > 3 || body[7] != 0x08 || body[8] != 0 || (body[9] & 0xF7) != 0;
+	}
+
 	// Compares the body with the last remembered one and remembers it when it changed.
 	public static bool Changed(byte[] remembered, ReadOnlySpan<byte> body)
 	{

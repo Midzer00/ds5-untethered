@@ -513,6 +513,15 @@
                   <ToggleSwitch Grid.Column="1" Name="PauseHapticsSwitch" IsChecked="{Binding Settings.PauseHapticsInSilence}" OnContent="{x:Null}" OffContent="{x:Null}"
                                 AutomationProperties.Name="{Binding PauseHapticsLabel}" AutomationProperties.HelpText="{Binding PauseHapticsHint}" />
                 </Grid>
+                <Border Classes="divider" />
+                <Grid Classes="settingRow" ColumnDefinitions="*,Auto" Name="KeyboardMouseFeedbackRow" ToolTip.Tip="{Binding KeyboardMouseFeedbackHint}">
+                  <StackPanel Classes="text">
+                    <TextBlock Classes="label" Text="{Binding KeyboardMouseFeedbackLabel}" />
+                    <TextBlock Classes="body" Text="{Binding KeyboardMouseFeedbackShort, Converter={x:Static v:KeepLastWords.Instance}}" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" Name="KeyboardMouseFeedbackSwitch" IsChecked="{Binding Settings.PauseFeedbackOnKeyboardMouse}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                AutomationProperties.Name="{Binding KeyboardMouseFeedbackLabel}" AutomationProperties.HelpText="{Binding KeyboardMouseFeedbackHint}" />
+                </Grid>
                 <!-- Xbox Trigger Rumble (experimental, app-wide; the Games page's Xbox view has a switch for the same setting): the
                      title with the muted Experimental tag; how it feels is each profile's Trigger Rumble (a game's pop-up) -->
                 <Border Classes="divider" />

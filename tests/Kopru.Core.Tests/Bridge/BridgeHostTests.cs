@@ -175,6 +175,32 @@ public class BridgeHostTests
 		};
 
 	[Fact]
+	public async Task KeyboardAndPadSwitchFeedbackWithoutDetaching()
+	{
+		await using BridgeHost host = Host();
+		FakeLink link = new();
+		controllers.Links.Enqueue(link);
+		await host.StartAsync();
+		WaitUntil(() => host.State == BridgeState.Running);
+		bool Stopped() => (link.Writes.Last()[3 + OutputBlock.Flag0] & OutputBlock.CompatibleVibration) != 0;
+
+		host.SetKeyboardMouseActive(true);
+		link.Feed(RemovableLink.Input(0x08));
+		WaitUntil(Stopped);
+		link.Feed(RemovableLink.Input(0x08, buttons: 0x28));
+		WaitUntil(() => !Stopped());
+		host.SetKeyboardMouseActive(true);
+		link.Feed(RemovableLink.Input(0x08));
+		WaitUntil(Stopped);
+		host.SetKeyboardMouseActive(false);
+		link.Feed(RemovableLink.Input(0x08));
+		WaitUntil(() => !Stopped());
+		Assert.Equal(BridgeState.Running, host.State);
+		Assert.Single(log, e => e.StartsWith("attach", StringComparison.Ordinal));
+		Assert.DoesNotContain(log, e => e.StartsWith("detach", StringComparison.Ordinal));
+	}
+
+	[Fact]
 	public async Task Start_WithoutController_Waits_ThenRunsWhenItAppears()
 	{
 		await using BridgeHost host = Host();

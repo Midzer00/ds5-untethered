@@ -612,9 +612,40 @@ public sealed class BluetoothSession : IDisposable
 
 	private Lighting.LightOutput sentLight = Lighting.LightOutput.None;
 
+	// Only the input reader changes this, after forwarding the input. Output writes see it under
+	// outputGate. A partial game report can leave either trigger latched on the controller, so
+	// remember the last valid effect on each side even before the first pause.
+	private bool feedbackPaused;
+	private static readonly byte[] TriggerOff = TriggerEffects.Off();
+	private readonly byte[] lastRightEffect = TriggerEffects.Off(), lastLeftEffect = TriggerEffects.Off();
+
+	internal void SetFeedbackPaused(bool paused)
+	{
+		if (feedbackPaused == paused)
+		{
+			return;
+		}
+		try
+		{
+			lock (outputGate)
+			{
+				feedbackPaused = paused;
+				Haptics.SetMuted(paused);
+				UpdateOutput(_ => { }, restoreTriggers: !paused);
+			}
+		}
+		catch (Exception e)
+		{
+			// A failed output write must not terminate the input reader.
+			Diagnostics.AppLog.Write("feedback: switching output failed: " + e.Message);
+		}
+	}
+
 	// Changes the output state and sends it at once: over USB (0x02) while wired, else over Bluetooth (0x31). A failed
 	// USB write is left to the wired reader (a pulled cable fails its reads too).
-	public void UpdateOutput(Action<byte[]> change)
+	public void UpdateOutput(Action<byte[]> change) => UpdateOutput(change, restoreTriggers: false);
+
+	private void UpdateOutput(Action<byte[]> change, bool restoreTriggers)
 	{
 		lock (outputGate)
 		{
@@ -636,6 +667,24 @@ public sealed class BluetoothSession : IDisposable
 				{
 					OutputBlock.SetHapticsMode(sent);
 				}
+			}
+			if ((sent[OutputBlock.Flag0] & OutputBlock.RightTriggerEffect) != 0)
+			{
+				sent.AsSpan(OutputBlock.RightTrigger, TriggerEffects.Size).CopyTo(lastRightEffect);
+			}
+			if ((sent[OutputBlock.Flag0] & OutputBlock.LeftTriggerEffect) != 0)
+			{
+				sent.AsSpan(OutputBlock.LeftTrigger, TriggerEffects.Size).CopyTo(lastLeftEffect);
+			}
+			if (feedbackPaused)
+			{
+				// Explicit stops for latched motors and triggers, without changing the requested state.
+				OutputBlock.SetRumble(sent, 0, 0, RumbleBits.All);
+				OutputBlock.SetTriggers(sent, TriggerOff, TriggerOff);
+			}
+			else if (restoreTriggers)
+			{
+				OutputBlock.SetTriggers(sent, lastRightEffect, lastLeftEffect);
 			}
 			Send(sent);
 		}

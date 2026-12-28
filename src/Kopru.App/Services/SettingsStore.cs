@@ -71,6 +71,7 @@ public sealed class AppSettings
 
 	// "Pause Haptics In Silence" (missing in older files: off; an app setting, not per profile).
 	public bool PauseHapticsInSilence { get; set; }
+	public bool PauseFeedbackOnKeyboardMouse { get; set; }
 
 	// What happens while the controller's USB cable is plugged in, null while the app's default is wanted — so a
 	// later change of the default still moves users who never chose (an app setting, not per profile).
