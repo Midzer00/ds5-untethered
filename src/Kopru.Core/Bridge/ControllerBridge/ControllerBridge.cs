@@ -1010,9 +1010,10 @@ public sealed partial class ControllerBridge : IDisposable
 	internal static string SpeakerBufferText(Audio.SpeakerAudioSender s)
 	{
 		(int Min, int Max)? levels = s.ReadLevels();
+		int targetMs = Audio.SpeakerAudioSender.Milliseconds(s.CurrentTargetSamples);
 		string fill = levels is { } l
-			? $"{Audio.SpeakerAudioSender.Milliseconds(l.Min)}/{Audio.SpeakerAudioSender.Milliseconds(Audio.SpeakerAudioSender.TargetSamples)}/{Audio.SpeakerAudioSender.Milliseconds(l.Max)} ms min/target/max"
-			: $"-/{Audio.SpeakerAudioSender.Milliseconds(Audio.SpeakerAudioSender.TargetSamples)}/- ms min/target/max";
+			? $"{Audio.SpeakerAudioSender.Milliseconds(l.Min)}/{targetMs}/{Audio.SpeakerAudioSender.Milliseconds(l.Max)} ms min/target/max"
+			: $"-/{targetMs}/- ms min/target/max";
 		return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"buffer {fill}, rate trim {s.Trim * 100:+0.00;-0.00;0.00} %");
 	}
 

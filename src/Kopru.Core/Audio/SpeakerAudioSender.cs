@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace Kopru.Core.Audio;
@@ -33,6 +34,9 @@ public sealed class StereoResampler
 	private readonly float[] historyRight = new float[Taps * 2];
 	private int at;
 
+	// Consecutive zero input samples seen; once >= Taps the entire sliding window is zero so the FIR output is exact 0.
+	private int settledZeros = Taps;
+
 	private double position; // of the next output sample, relative to the previous input sample
 
 	public StereoResampler(int inputRate, int outputRate)
@@ -50,14 +54,27 @@ public sealed class StereoResampler
 		Array.Clear(historyLeft);
 		Array.Clear(historyRight);
 		at = 0;
+		settledZeros = Taps;
 	}
 
 	// Not clamped: the peak limiter after it keeps the output in range (a clamp here would cut loud, gained peaks hard).
 	public void Process(float left, float right, Action<float, float> output)
 	{
+		if (left == 0f && right == 0f && settledZeros >= Taps)
+		{
+			double silentAdvance = step * (1 + Trim);
+			while (position <= 1)
+			{
+				output(0f, 0f);
+				position += silentAdvance;
+			}
+			position -= 1;
+			return;
+		}
 		historyLeft[at] = historyLeft[at + Taps] = left;
 		historyRight[at] = historyRight[at + Taps] = right;
 		at = (at + 1) % Taps;
+		settledZeros = left == 0f && right == 0f ? Math.Min(settledZeros + 1, Taps) : 0;
 		double advance = step * (1 + Trim);
 		// Output samples fall between the input Half samples back (at 0) and the one after it (at 1).
 		while (position <= 1)
@@ -67,11 +84,31 @@ public sealed class StereoResampler
 			float frac = (float)(phase - j);
 			int a = j * Taps, b = a + Taps;
 			float sumLeft = 0, sumRight = 0;
-			for (int k = 0; k < Taps; k++)
+			if (Vector.IsHardwareAccelerated && Taps % Vector<float>.Count == 0)
 			{
-				float c = kernels[a + k] + (kernels[b + k] - kernels[a + k]) * frac;
-				sumLeft += historyLeft[at + k] * c;
-				sumRight += historyRight[at + k] * c;
+				int width = Vector<float>.Count;
+				Vector<float> vFrac = new(frac);
+				Vector<float> vLeft = Vector<float>.Zero;
+				Vector<float> vRight = Vector<float>.Zero;
+				for (int k = 0; k < Taps; k += width)
+				{
+					Vector<float> ka = new(kernels, a + k);
+					Vector<float> kb = new(kernels, b + k);
+					Vector<float> c = ka + (kb - ka) * vFrac;
+					vLeft += new Vector<float>(historyLeft, at + k) * c;
+					vRight += new Vector<float>(historyRight, at + k) * c;
+				}
+				sumLeft = Vector.Sum(vLeft);
+				sumRight = Vector.Sum(vRight);
+			}
+			else
+			{
+				for (int k = 0; k < Taps; k++)
+				{
+					float c = kernels[a + k] + (kernels[b + k] - kernels[a + k]) * frac;
+					sumLeft += historyLeft[at + k] * c;
+					sumRight += historyRight[at + k] * c;
+				}
 			}
 			output(sumLeft, sumRight);
 			position += advance;
@@ -235,6 +272,21 @@ public sealed class SpeakerAudioSender : IDisposable
 	// A sound starts (and starts again after running dry) only once the cushion is there.
 	public const int PrefillSamples = TargetSamples;
 
+	// Adaptive low-latency buffer bounds (when AdaptiveBuffer is enabled): starts at 2 frames (~21.3 ms before a take,
+	// ~10.7 ms cushion after the take, which covers the 9.33 ms 16:15 beat sawtooth plus ~6 ms of USB/IP jitter), grows
+	// proactively on tight troughs or underruns up to TargetSamples (~53.3 ms), and relaxes back down over clean stretches.
+	public const int MinAdaptiveTargetSamples = FrameSamples * 2;
+	public const int AdaptiveNearUnderrunMargin = 144; // ~3.2 ms headroom above a take before proactively growing
+	public const int AdaptiveGrowStep = FrameSamples / 2; // +5.3 ms on near-miss
+	public const int AdaptiveGrowCooldownTakes = 48; // ~512 ms for Steer() to rebuild buffer before growing again
+	public const int AdaptiveShrinkStep = FrameSamples / 4; // -2.7 ms when relaxing
+	public const int AdaptiveShrinkMargin = 312; // ~6.9 ms min headroom (AdaptiveNearUnderrunMargin + AdaptiveShrinkStep + hysteresis)
+	public const int AdaptiveRelaxTakes = 1800; // ~19.2 s of clean 10.67 ms takes
+
+	// Diagnostic toggle: KOPRU_SPEAKER_ADAPTIVE=0 falls back to the static 53 ms TargetSamples in BridgeHost.
+	public static readonly bool AdaptiveDefault =
+		!string.Equals(Environment.GetEnvironmentVariable("KOPRU_SPEAKER_ADAPTIVE"), "0", StringComparison.Ordinal);
+
 	// Fade length (~2.8 ms) when the buffer runs dry and when the sound resumes after that.
 	public const int FadeSamples = 128;
 
@@ -293,6 +345,14 @@ public sealed class SpeakerAudioSender : IDisposable
 	// Averaged level and the integral part of the trim (kept across sounds: the clocks stay the same).
 	private double level, integral;
 
+	// Adaptive target state (guarded by gate): starts at MinAdaptiveTargetSamples when AdaptiveBuffer is true.
+	private readonly bool adaptiveBuffer;
+	private int currentTarget;
+	private int adaptiveCleanTakes;
+	private int adaptiveMinHeadroom = int.MaxValue;
+	private int adaptiveGrowCooldown;
+	private int pendingStallHeadroom = int.MaxValue;
+
 	// Buffer level (before each frame) while the game was sending, since ReadLevels; int.MaxValue / -1 when none.
 	private int minLevel = int.MaxValue, maxLevel = -1;
 
@@ -315,11 +375,28 @@ public sealed class SpeakerAudioSender : IDisposable
 
 	public static readonly float SpeakerGain = (float)Math.Pow(10, SpeakerGainDb / 20);
 
-	public SpeakerAudioSender(IOpusEncoder encoder)
+	public SpeakerAudioSender(IOpusEncoder encoder, bool adaptiveBuffer = false)
 	{
 		this.encoder = encoder;
+		this.adaptiveBuffer = adaptiveBuffer;
+		currentTarget = adaptiveBuffer ? MinAdaptiveTargetSamples : TargetSamples;
 		store = Store;
 		buffer = Buffer;
+	}
+
+	// True when the buffer target adapts between MinAdaptiveTargetSamples and TargetSamples based on live arrival jitter.
+	public bool AdaptiveBuffer => adaptiveBuffer;
+
+	// Current target cushion in samples (measured before each take). Equals TargetSamples when AdaptiveBuffer is false.
+	public int CurrentTargetSamples
+	{
+		get
+		{
+			lock (gate)
+			{
+				return currentTarget;
+			}
+		}
 	}
 
 	// Speaker volume 0..1 (sent in report 0x31 by the session while nothing is in the headphone jack).
@@ -423,11 +500,25 @@ public sealed class SpeakerAudioSender : IDisposable
 	{
 		lock (gate)
 		{
-			if (ranDry && !audio.IsEmpty)
+			if (!audio.IsEmpty)
 			{
-				Interlocked.Increment(ref underruns);
-				fadeIn = FadeSamples;
-				ranDry = false;
+				if (ranDry)
+				{
+					Interlocked.Increment(ref underruns);
+					fadeIn = FadeSamples;
+					ranDry = false;
+					if (adaptiveBuffer)
+					{
+						GrowTarget(FrameSamples);
+					}
+				}
+				else if (adaptiveBuffer && pendingStallHeadroom < int.MaxValue)
+				{
+					// Previous take(s) saw takesSincePush > 0 and more audio arrived before StoppedAfterTakes:
+					// commit the stalled trough now so mid-stream USB/IP stalls are never blind to adaptive control.
+					ObserveAdaptiveHeadroom(pendingStallHeadroom);
+				}
+				pendingStallHeadroom = int.MaxValue;
 			}
 			pushedSinceTake = true;
 			if (partialLength > 0)
@@ -466,12 +557,14 @@ public sealed class SpeakerAudioSender : IDisposable
 			ranDry &= sending;
 			if (!sending)
 			{
-				// The game stopped: the end of the sound still held in the limiter goes into the buffer.
+				// The game stopped: flush the limiter and discard any pending stall trough (end-of-sound, not a stall).
 				limiter.Flush(buffer);
+				pendingStallHeadroom = int.MaxValue;
 			}
 			if (!playing)
 			{
-				if (count == 0 || (count < PrefillSamples && sending))
+				int prefill = adaptiveBuffer ? currentTarget : PrefillSamples;
+				if (count == 0 || (count < prefill && sending))
 				{
 					return false;
 				}
@@ -483,6 +576,7 @@ public sealed class SpeakerAudioSender : IDisposable
 			{
 				minLevel = Math.Min(minLevel, count);
 				maxLevel = Math.Max(maxLevel, count);
+				AdaptTarget();
 				Steer();
 			}
 			FillFrame(sending);
@@ -494,11 +588,68 @@ public sealed class SpeakerAudioSender : IDisposable
 
 	public void Dispose() => encoder.Dispose();
 
-	// Moves the resampling ratio so the averaged level heads for TargetSamples (PI control, called once per report).
+	// Adjusts currentTarget in adaptive mode: grows proactively before an underrun when headroom gets tight, and relaxes
+	// back toward MinAdaptiveTargetSamples after sustained clean takes with generous headroom.
+	private void AdaptTarget()
+	{
+		if (!adaptiveBuffer)
+		{
+			return;
+		}
+		// If this take will run dry, FillFrame sets ranDry and Push grows on the actual underrun (avoid double-counting).
+		if (count < FrameSamples)
+		{
+			pendingStallHeadroom = int.MaxValue;
+			return;
+		}
+		int headroom = count - FrameSamples;
+		if (takesSincePush > 0)
+		{
+			// Defer until the next Push confirms a mid-stream stall; if the game stopped, !sending discards it.
+			pendingStallHeadroom = Math.Min(pendingStallHeadroom, headroom);
+			return;
+		}
+		ObserveAdaptiveHeadroom(headroom);
+	}
+
+	private void ObserveAdaptiveHeadroom(int headroom)
+	{
+		if (adaptiveGrowCooldown > 0)
+		{
+			adaptiveGrowCooldown--;
+			return;
+		}
+		if (headroom < AdaptiveNearUnderrunMargin)
+		{
+			GrowTarget(AdaptiveGrowStep);
+			return;
+		}
+		adaptiveMinHeadroom = Math.Min(adaptiveMinHeadroom, headroom);
+		if (++adaptiveCleanTakes >= AdaptiveRelaxTakes)
+		{
+			if (currentTarget > MinAdaptiveTargetSamples && adaptiveMinHeadroom > AdaptiveShrinkMargin)
+			{
+				currentTarget = Math.Max(currentTarget - AdaptiveShrinkStep, MinAdaptiveTargetSamples);
+			}
+			adaptiveCleanTakes = 0;
+			adaptiveMinHeadroom = int.MaxValue;
+		}
+	}
+
+	private void GrowTarget(int step)
+	{
+		currentTarget = Math.Min(currentTarget + step, TargetSamples);
+		adaptiveCleanTakes = 0;
+		adaptiveMinHeadroom = int.MaxValue;
+		adaptiveGrowCooldown = AdaptiveGrowCooldownTakes;
+		pendingStallHeadroom = int.MaxValue;
+	}
+
+	// Moves the resampling ratio so the averaged level heads for currentTarget (PI control, called once per report).
 	private void Steer()
 	{
 		level += (count - level) * LevelSmoothing;
-		double error = (level - TargetSamples) / TargetSamples;
+		double error = (level - currentTarget) / currentTarget;
 		integral = Math.Clamp(integral + error * IntegralGain, -MaxIntegral, MaxIntegral);
 		resampler.Trim = Math.Clamp(error * ProportionalGain + integral, -MaxTrim, MaxTrim);
 	}
