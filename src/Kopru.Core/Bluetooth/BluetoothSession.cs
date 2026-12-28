@@ -1370,6 +1370,9 @@ public sealed class BluetoothSession : IDisposable
 				}
 				long writeStarted = Stopwatch.GetTimestamp();
 				bool wrote = false;
+				bool speakerLatchedNow = false;
+				int speakerUnlatchedIdleReports = 0;
+				byte reportDepth = HapticsBufferDepth;
 				if (sink != null)
 				{
 					latchedSpeaker = null;
@@ -1464,7 +1467,11 @@ public sealed class BluetoothSession : IDisposable
 
 					if (speech)
 					{
-						latchedSpeaker = s;
+						if (latchedSpeaker != s)
+						{
+							latchedSpeaker = s;
+							speakerLatchedNow = true;
+						}
 						quietSpeakerReports = 0;
 					}
 					else if (latchedSpeaker != s)
@@ -1474,13 +1481,14 @@ public sealed class BluetoothSession : IDisposable
 					}
 					else if (latchedSpeaker != null)
 					{
-						if (quietSpeakerReports < SpeakerLatchIdleThreshold)
+						if (quietSpeakerReports < int.MaxValue)
 						{
 							quietSpeakerReports++;
 						}
 						if (quietSpeakerReports >= SpeakerLatchIdleThreshold
 							&& quietHapticsReports >= SpeakerUnlatchQuietHapticsThreshold)
 						{
+							speakerUnlatchedIdleReports = quietSpeakerReports;
 							latchedSpeaker = null;
 							quietSpeakerReports = 0;
 						}
@@ -1489,7 +1497,7 @@ public sealed class BluetoothSession : IDisposable
 					if (latchedSpeaker is { } activeSpeaker)
 					{
 						ReadOnlySpan<byte> frame = speech ? opus : Audio.SpeakerReports.SilentOpusFrame;
-						Audio.SpeakerReports.Build(left, right, frame, activeSpeaker.Headset, NextSequence(), counter++, HapticsBufferDepth, report);
+						Audio.SpeakerReports.Build(left, right, frame, activeSpeaker.Headset, NextSequence(), counter++, reportDepth, report);
 						crcAt = Audio.SpeakerReports.CrcOffset;
 						if (speech)
 						{
@@ -1499,7 +1507,7 @@ public sealed class BluetoothSession : IDisposable
 					else
 					{
 						report.AsSpan(BluetoothReports.HapticsSize).Clear();
-						BluetoothReports.BuildHaptics(left, right, NextSequence(), counter++, HapticsBufferDepth, report);
+						BluetoothReports.BuildHaptics(left, right, NextSequence(), counter++, reportDepth, report);
 						crcAt = BluetoothReports.HapticsSize - 4;
 					}
 					if (sendingOff)
@@ -1546,6 +1554,16 @@ public sealed class BluetoothSession : IDisposable
 				{
 					// After the first report, so the log's file write never delays the first hit after silence.
 					Diagnostics.AppLog.Write($"bt: haptics stream: started ({reason}{(firstToUsb ? ", over USB audio" : "")})");
+				}
+				if (speakerLatchedNow)
+				{
+					Diagnostics.AppLog.Write($"bt: speaker latch -> 0x36(0x{BluetoothReports.SpeakerDepth(reportDepth):X2})");
+				}
+				else if (speakerUnlatchedIdleReports > 0)
+				{
+					double idleSeconds = speakerUnlatchedIdleReports * BluetoothReports.HapticsInterval.TotalSeconds;
+					Diagnostics.AppLog.Write(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+						$"bt: speaker unlatch -> 0x32(0x{reportDepth:X2}) (idle {idleSeconds:F0} s)"));
 				}
 				next += interval;
 				long waitStarted = Stopwatch.GetTimestamp();

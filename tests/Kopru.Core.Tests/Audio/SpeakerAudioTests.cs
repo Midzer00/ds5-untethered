@@ -37,6 +37,7 @@ internal sealed class FakeOpusEncoder : IOpusEncoder
 	}
 }
 
+[Collection("AppLog")]
 public class SpeakerAudioTests
 {
 	// The built-in speaker's level for a mono mix of `level` (SpeakerAudioSender.SpeakerGain).
@@ -937,6 +938,95 @@ public class SpeakerAudioTests
 		{
 			Assert.Equal(unchecked((byte)(stream[i - 1][10] + 1)), stream[i][10]);
 		}
+	}
+
+	[Fact]
+	public void SessionLogsSpeakerLatchAndUnlatchTransitions()
+	{
+		System.Collections.Concurrent.ConcurrentQueue<string> latchLines = new();
+		System.Collections.Concurrent.ConcurrentQueue<string> unlatchLines = new();
+		void OnLine(string line)
+		{
+			if (line.StartsWith("bt: speaker latch ->", StringComparison.Ordinal))
+			{
+				latchLines.Enqueue(line);
+			}
+			else if (line.StartsWith("bt: speaker unlatch ->", StringComparison.Ordinal))
+			{
+				unlatchLines.Enqueue(line);
+			}
+		}
+		Kopru.Core.Diagnostics.AppLog.Written += OnLine;
+		try
+		{
+			FakeLink link = new();
+			using BluetoothSession session = new(link)
+			{
+				Speaker = new SpeakerAudioSender(new FakeOpusEncoder()),
+				SpeakerLatchIdleThreshold = 6,
+				SpeakerUnlatchQuietHapticsThreshold = 3
+			};
+			session.PreciseWaitFactory = () => new TickWait(tick =>
+			{
+				if (tick == 14)
+				{
+					session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0)));
+				}
+			});
+
+			session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0)));
+			Assert.True(SpinWait.SpinUntil(() => session.HapticsStreams == 1 && !session.IsHapticsStreaming, 3000));
+		}
+		finally
+		{
+			Kopru.Core.Diagnostics.AppLog.Written -= OnLine;
+		}
+
+		Assert.True(latchLines.Count >= 2, $"expected >= 2 latch lines, got {latchLines.Count}");
+		Assert.All(latchLines, line => Assert.Equal("bt: speaker latch -> 0x36(0x50)", line));
+		Assert.Equal(2, unlatchLines.Count);
+		Assert.All(unlatchLines, line => Assert.Equal("bt: speaker unlatch -> 0x32(0x20) (idle 0 s)", line));
+	}
+
+	[Fact]
+	public void SessionLogsDelayedUnlatchElapsedSeconds()
+	{
+		System.Collections.Concurrent.ConcurrentQueue<string> unlatchLines = new();
+		void OnLine(string line)
+		{
+			if (line.StartsWith("bt: speaker unlatch ->", StringComparison.Ordinal))
+			{
+				unlatchLines.Enqueue(line);
+			}
+		}
+
+		Kopru.Core.Diagnostics.AppLog.Written += OnLine;
+		try
+		{
+			FakeLink link = new();
+			using BluetoothSession session = new(link)
+			{
+				Speaker = new SpeakerAudioSender(new FakeOpusEncoder()),
+				SpeakerLatchIdleThreshold = 6,
+				SpeakerUnlatchQuietHapticsThreshold = 3
+			};
+			session.PreciseWaitFactory = () => new TickWait(tick =>
+			{
+				if (tick < 100)
+				{
+					PushHapticsFrame(session);
+				}
+			});
+
+			session.PushSpeakerAudio(FourChannel(480 * 3, _ => (3000, 3000, 0)));
+			Assert.True(SpinWait.SpinUntil(() => session.HapticsStreams == 1 && !session.IsHapticsStreaming, 3000));
+		}
+		finally
+		{
+			Kopru.Core.Diagnostics.AppLog.Written -= OnLine;
+		}
+
+		Assert.Contains(unlatchLines, l => l == "bt: speaker unlatch -> 0x32(0x20) (idle 1 s)");
 	}
 
 	[Fact]
