@@ -287,7 +287,7 @@ public sealed partial class RealControllerService : IControllerService, IMicLeve
 		SetHidingWarning(string.Empty);
 		try
 		{
-			await hiding.BeginAsync().ConfigureAwait(false);
+			await hiding.BeginAsync(InitialHiddenIds()).ConfigureAwait(false);
 			hidHideAppAllowed = true;
 		}
 		catch (HidHideException e)

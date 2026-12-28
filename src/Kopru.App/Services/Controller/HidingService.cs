@@ -11,8 +11,8 @@ public interface IHidingService
 	// Undoes what an earlier run left behind (crash). Safe on every start.
 	Task RecoverAsync();
 
-	// Allows our own exe through HidHide (before the controller is opened).
-	Task BeginAsync();
+	// Allows our own exe through HidHide and hides known Bluetooth controllers (before any is opened).
+	Task BeginAsync(IEnumerable<string>? deviceInstanceIds = null);
 
 	// Hides one Bluetooth HID instance (HID\{00001124-...}).
 	Task HideAsync(string instanceId);
@@ -119,12 +119,12 @@ public sealed class HidHideHidingService(HidHideControl control, HidingStateStor
 		}
 	}
 
-	public async Task BeginAsync()
+	public async Task BeginAsync(IEnumerable<string>? deviceInstanceIds = null)
 	{
 		await gate.WaitAsync().ConfigureAwait(false);
 		try
 		{
-			session ??= await HidingSession.StartAsync(control, store, []).ConfigureAwait(false);
+			session ??= await HidingSession.StartAsync(control, store, deviceInstanceIds ?? []).ConfigureAwait(false);
 		}
 		finally
 		{

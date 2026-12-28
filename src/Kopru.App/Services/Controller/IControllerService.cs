@@ -272,6 +272,12 @@ public interface IControllerService
 	{
 	}
 
+	// How the service gets the ids of remembered controllers (SettingsState passes the registry's ids): known
+	// Bluetooth controllers are hidden when the bridge starts, before any controller is opened.
+	void UseKnownControllers(Func<IEnumerable<string>> ids)
+	{
+	}
+
 	// The Bluetooth address Windows recorded for a remembered controller id (its paired Bluetooth node, also while the
 	// controller is off or on the cable alone), or null. Fills in remembered controllers saved without an address.
 	ulong? BluetoothAddressOf(string id) => null;

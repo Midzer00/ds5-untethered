@@ -81,6 +81,7 @@ public sealed partial class SettingsState
 		// Each controller gets the player slot it had last run (saved with the remembered controllers).
 		_service.RememberSlots(registry.Slots);
 		_service.UseKnownIdentities(address => registry.FindIdByAddress(address) ?? MissedAddress());
+		_service.UseKnownControllers(() => registry.Items.Select(c => c.Id));
 		_service.StateChanged += (_, _) => RunOnUi(() => KnownControllers.Observe(_service.Controllers));
 	}
 

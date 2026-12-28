@@ -72,10 +72,43 @@ public sealed partial class RealControllerService
 	// remembered controllers' lookup, set by the settings; null until then), the cable-only controllers wanted this
 	// tick (address -> id), and the "not taken over" reasons already logged (once per address or USB path).
 	private Func<ulong, string?>? idForAddress;
+	private Func<IEnumerable<string>>? knownControllerIds;
 	private IReadOnlyDictionary<ulong, string> wantedCableOnly = new Dictionary<ulong, string>();
 	private readonly HashSet<string> cableOnlyLogged = new(StringComparer.OrdinalIgnoreCase);
 
 	public void UseKnownIdentities(Func<ulong, string?> lookup) => Volatile.Write(ref idForAddress, lookup);
+
+	public void UseKnownControllers(Func<IEnumerable<string>> ids) => Volatile.Write(ref knownControllerIds, ids);
+
+	// Bluetooth HID instance IDs to hide when the hiding session starts: remembered controllers plus any Bluetooth
+	// controller already listed by Windows, so HidHide blocks games before the bridge opens the controller.
+	private IReadOnlyList<string> InitialHiddenIds()
+	{
+		var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		var ids = new List<string>();
+		void AddIfBluetooth(string? id)
+		{
+			if (id != null && DeviceInstance.IsBluetoothHid(id) && !DeviceInstance.IsUsbDevice(id) && seen.Add(id))
+			{
+				ids.Add(id);
+			}
+		}
+		if (Volatile.Read(ref knownControllerIds)?.Invoke() is { } known)
+		{
+			foreach (string id in known)
+			{
+				AddIfBluetooth(id);
+			}
+		}
+		foreach (HidDevice device in ListControllers())
+		{
+			if (device.Transport == Transport.Bluetooth)
+			{
+				AddIfBluetooth(instanceId(device));
+			}
+		}
+		return ids;
+	}
 
 	// The Bluetooth address Windows recorded for a remembered id (BluetoothAddress.OfBluetoothHid: the parent of its
 	// Bluetooth HID node, also while that node is not present); tests swap it.
