@@ -73,12 +73,89 @@ public sealed partial class RealControllerService
 	// tick (address -> id), and the "not taken over" reasons already logged (once per address or USB path).
 	private Func<ulong, string?>? idForAddress;
 	private Func<IEnumerable<string>>? knownControllerIds;
+	private readonly SemaphoreSlim standbyGate = new(1, 1);
+	private bool standbyHidingRequested;
 	private IReadOnlyDictionary<ulong, string> wantedCableOnly = new Dictionary<ulong, string>();
 	private readonly HashSet<string> cableOnlyLogged = new(StringComparer.OrdinalIgnoreCase);
 
 	public void UseKnownIdentities(Func<ulong, string?> lookup) => Volatile.Write(ref idForAddress, lookup);
 
-	public void UseKnownControllers(Func<IEnumerable<string>> ids) => Volatile.Write(ref knownControllerIds, ids);
+	public void UseKnownControllers(Func<IEnumerable<string>> ids)
+	{
+		Volatile.Write(ref knownControllerIds, ids);
+		bool retry;
+		lock (gate)
+		{
+			retry = Volatile.Read(ref disposed) == 0 && standbyHidingRequested && !started && hiding.IsInstalled;
+		}
+		if (retry)
+		{
+			_ = ApplyStandbyHidingAsync(true);
+		}
+	}
+
+	public Task SetStandbyHidingAsync(bool active)
+	{
+		lock (gate)
+		{
+			if (Volatile.Read(ref disposed) != 0)
+			{
+				return Task.CompletedTask;
+			}
+			if (active && (!hiding.IsInstalled || started))
+			{
+				return Task.CompletedTask;
+			}
+			if (standbyHidingRequested == active)
+			{
+				return Task.CompletedTask;
+			}
+			standbyHidingRequested = active;
+		}
+		return ApplyStandbyHidingAsync(active);
+	}
+
+	private async Task ApplyStandbyHidingAsync(bool active)
+	{
+		await standbyGate.WaitAsync().ConfigureAwait(false);
+		try
+		{
+			bool current;
+			lock (gate)
+			{
+				current = standbyHidingRequested;
+			}
+			if (Volatile.Read(ref disposed) != 0 || current != active || !hiding.IsInstalled)
+			{
+				return;
+			}
+			if (active)
+			{
+				if (started)
+				{
+					return;
+				}
+				IReadOnlyList<string> ids = InitialHiddenIds();
+				if (ids.Count == 0)
+				{
+					return;
+				}
+				await hiding.PreHideStandbyAsync(ids).ConfigureAwait(false);
+			}
+			else
+			{
+				await hiding.ReleaseStandbyAsync().ConfigureAwait(false);
+			}
+		}
+		catch (HidHideException)
+		{
+			AppLog.Write("hiding: standby " + (active ? "pre-hide" : "release") + " failed");
+		}
+		finally
+		{
+			standbyGate.Release();
+		}
+	}
 
 	// Bluetooth HID instance IDs to hide when the hiding session starts: remembered controllers plus any Bluetooth
 	// controller already listed by Windows, so HidHide blocks games before the bridge opens the controller.

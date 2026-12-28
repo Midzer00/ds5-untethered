@@ -34,6 +34,12 @@ public interface IHidingService
 
 	// Undoes RegisterAppEarlyAsync (app exit, after RestoreAsync).
 	Task ReleaseAppEarlyAsync();
+
+	// Pre-hides known Bluetooth controllers while auto-start waits for one to connect (keeps our exe allowed first).
+	Task PreHideStandbyAsync(IEnumerable<string> deviceInstanceIds) => Task.CompletedTask;
+
+	// Undoes standby pre-hiding (keeps the early app registration; entries shared with a running session stay hidden).
+	Task ReleaseStandbyAsync() => Task.CompletedTask;
 }
 
 // The order the app runs the hiding steps in.
@@ -125,6 +131,7 @@ public sealed class HidHideHidingService(HidHideControl control, HidingStateStor
 		try
 		{
 			session ??= await HidingSession.StartAsync(control, store, deviceInstanceIds ?? []).ConfigureAwait(false);
+			await EarlyAppRegistration.ReleaseStandbyDevicesAsync(control, store).ConfigureAwait(false);
 		}
 		finally
 		{
@@ -219,6 +226,44 @@ public sealed class HidHideHidingService(HidHideControl control, HidingStateStor
 		}
 	}
 
+	public async Task PreHideStandbyAsync(IEnumerable<string> deviceInstanceIds)
+	{
+		if (!control.IsInstalled)
+		{
+			return;
+		}
+		await gate.WaitAsync().ConfigureAwait(false);
+		try
+		{
+			if (session != null)
+			{
+				return;
+			}
+			await EarlyAppRegistration.PreHideDevicesAsync(control, store, deviceInstanceIds).ConfigureAwait(false);
+		}
+		finally
+		{
+			gate.Release();
+		}
+	}
+
+	public async Task ReleaseStandbyAsync()
+	{
+		if (!control.IsInstalled)
+		{
+			return;
+		}
+		await gate.WaitAsync().ConfigureAwait(false);
+		try
+		{
+			await EarlyAppRegistration.ReleaseStandbyDevicesAsync(control, store).ConfigureAwait(false);
+		}
+		finally
+		{
+			gate.Release();
+		}
+	}
+
 	public async Task RestoreAsync()
 	{
 		await gate.WaitAsync().ConfigureAwait(false);
@@ -230,6 +275,7 @@ public sealed class HidHideHidingService(HidHideControl control, HidingStateStor
 			{
 				await s.DisposeAsync().ConfigureAwait(false);
 			}
+			await EarlyAppRegistration.ReleaseStandbyDevicesAsync(control, store).ConfigureAwait(false);
 		}
 		finally
 		{

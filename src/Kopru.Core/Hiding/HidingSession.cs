@@ -135,7 +135,7 @@ public sealed class HidingSession : IDisposable, IAsyncDisposable
 
 	private bool Mine(HidingClaim c) => c.Owner == _store.Owner && c.Scope == HidingClaimScope.Session;
 
-	private static IEnumerable<string> BluetoothOnly(IEnumerable<string> ids) =>
+	internal static IEnumerable<string> BluetoothOnly(IEnumerable<string> ids) =>
 		ids.Distinct(StringComparer.OrdinalIgnoreCase)
 			.Where(id => DeviceInstance.IsBluetoothHid(id) && !DeviceInstance.IsUsbDevice(id)); // never the virtual (USB) pad
 
@@ -308,30 +308,40 @@ public sealed class HidingSession : IDisposable, IAsyncDisposable
 	}
 
 	// Decides, per wanted entry, whether this run adds it, shares it with another claim of ours, or leaves it alone.
-	private sealed class Plan(HidingStateStore store, HidingLedger ledger, HidHideState state)
+	internal sealed class Plan(HidingStateStore store, HidingLedger ledger, HidHideState state, HidingClaimScope scope = HidingClaimScope.Session)
 	{
 		public readonly List<HidingClaim> Claims = [];
 		private readonly List<HidingClaim> _added = [];
 		private readonly List<HidingClaim> _shared = [];
 		private readonly List<HidingClaim> _foreign = [];
 
+		public bool HasChanges => Claims.Count > 0 || _added.Count > 0;
+
 		public void Want(HidingClaimKind kind, string value)
 		{
-			HidingClaim claim = HidingClaim.For(store.Owner, HidingClaimScope.Session, kind, value);
 			bool present = kind switch
 			{
 				HidingClaimKind.Cloak => state.CloakOn,
 				HidingClaimKind.Device => state.HiddenDevices.Contains(value, StringComparer.OrdinalIgnoreCase),
 				_ => state.AllowedApps.Contains(value, StringComparer.OrdinalIgnoreCase)
 			};
+			bool alreadyMine = ledger.Claims.Any(c => c.Owner == store.Owner && c.Scope == scope && c.SameEntry(kind, value));
+			HidingClaim claim = HidingClaim.For(store.Owner, scope, kind, value);
 			if (!present)
 			{
-				Claims.Add(claim);
+				if (!alreadyMine)
+				{
+					Claims.Add(claim);
+				}
 				_added.Add(claim);
+			}
+			else if (alreadyMine)
+			{
+				// Already present and claimed by this owner and scope.
 			}
 			else if (ledger.IsClaimed(kind, value))
 			{
-				Claims.Add(claim); // put there by another running copy of ours (or this run's early registration)
+				Claims.Add(claim); // put there by another running copy of ours (or this run's other scope)
 				_shared.Add(claim);
 			}
 			else

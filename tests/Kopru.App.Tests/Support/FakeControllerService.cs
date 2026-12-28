@@ -243,6 +243,10 @@ public sealed partial class FakeControllerService : IControllerService, ILiveInp
 	public Task StartBridgeAsync()
 	{
 		Starts++;
+		if (StartOverride != null)
+		{
+			return StartOverride();
+		}
 		IsBridgeRunning = true;
 		StateChanged?.Invoke(this, EventArgs.Empty);
 		// Set: the start stays under way (running, like the real service) until the test completes it.
@@ -250,6 +254,17 @@ public sealed partial class FakeControllerService : IControllerService, ILiveInp
 	}
 
 	public TaskCompletionSource? StartGate { get; set; }
+	public Func<Task>? StartOverride { get; set; }
+	public List<bool> StandbyCalls { get; } = [];
+
+	public Task SetStandbyHidingAsync(bool active)
+	{
+		lock (StandbyCalls)
+		{
+			StandbyCalls.Add(active);
+		}
+		return Task.CompletedTask;
+	}
 
 	// Moves the simulated haptics meter (called by a faster timer while a game is connected).
 	public void MeterTick()

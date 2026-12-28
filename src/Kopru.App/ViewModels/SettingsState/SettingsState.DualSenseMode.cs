@@ -12,6 +12,7 @@ public sealed partial class SettingsState
 	private readonly BridgeAutoStart _autoStart = new();
 	private Func<bool>? _autoStartHold;
 	private bool _autoStartAttached;
+	private bool _autoStarting;
 
 	// Start the bridge by itself when the app starts and when the controller connects again (on by default).
 	[ObservableProperty]
@@ -54,14 +55,25 @@ public sealed partial class SettingsState
 		{
 			return;
 		}
-		bool ready = _service.CanStartBridge && _autoStartHold?.Invoke() != true;
+		bool hold = _autoStartHold?.Invoke() == true;
+		bool ready = _service.CanStartBridge && !hold;
 		if (_autoStart.Update(AutoStartBridge, ready, _service.IsConnected, _service.IsBridgeRunning))
 		{
+			_autoStarting = true;
 			Kopru.Core.Diagnostics.AppLog.Write(_service.IsCableOnly
 				? "auto start: wired mode, a remembered controller is on the cable alone; starting the virtual controller to take it over"
 				: "auto start: controller connected, starting the virtual controller");
 			_ = AutoStartAsync();
+			return;
 		}
+		if (_autoStarting && !_service.IsBridgeRunning)
+		{
+			return;
+		}
+		// Do not gate on CanStartBridge or IsConnected: standby protects known BT controllers while offline and
+		// before the first health refresh completes.
+		bool wantStandby = AutoStartBridge && !hold && !_service.IsBridgeRunning && _autoStart.IsArmed;
+		_ = _service.SetStandbyHidingAsync(wantStandby);
 	}
 
 	private async Task AutoStartAsync()
@@ -73,6 +85,14 @@ public sealed partial class SettingsState
 		catch (Exception)
 		{
 			// The bridge reports its own error; the next reconnect (or the Start button) tries again.
+		}
+		finally
+		{
+			RunOnUi(() =>
+			{
+				_autoStarting = false;
+				CheckAutoStart();
+			});
 		}
 	}
 }

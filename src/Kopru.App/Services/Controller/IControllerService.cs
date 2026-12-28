@@ -278,6 +278,9 @@ public interface IControllerService
 	{
 	}
 
+	// Pre-hides known Bluetooth controllers while auto-start waits for a controller to connect (false releases standby).
+	Task SetStandbyHidingAsync(bool active) => Task.CompletedTask;
+
 	// The Bluetooth address Windows recorded for a remembered controller id (its paired Bluetooth node, also while the
 	// controller is off or on the cable alone), or null. Fills in remembered controllers saved without an address.
 	ulong? BluetoothAddressOf(string id) => null;

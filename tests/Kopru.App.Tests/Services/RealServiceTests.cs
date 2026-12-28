@@ -125,6 +125,24 @@ internal sealed class TestHiding(bool installed = true) : IHidingService
 	public Task RestoreAsync() => Log("restore");
 	public Task RegisterAppEarlyAsync() => Log("register early");
 	public Task ReleaseAppEarlyAsync() => Log("release early");
+	public List<string> PreHideDevices { get; } = [];
+	public TaskCompletionSource? PreHideEntered { get; set; }
+	public TaskCompletionSource? HoldPreHide { get; set; }
+	public async Task PreHideStandbyAsync(IEnumerable<string> deviceInstanceIds)
+	{
+		PreHideEntered?.TrySetResult();
+		if (HoldPreHide is { } hold)
+		{
+			await hold.Task;
+		}
+		lock (Calls)
+		{
+			PreHideDevices.Clear();
+			PreHideDevices.AddRange(deviceInstanceIds);
+			Calls.Add("prehide");
+		}
+	}
+	public Task ReleaseStandbyAsync() => Log("release standby");
 
 	private Task Log(string call)
 	{
@@ -604,5 +622,189 @@ public class RealServiceTests
 				Directory.Delete(dir, true);
 			}
 		}
+	}
+
+	[Fact]
+	public void AutoStart_StandbyPreHidesWhileOffline_AndReleasesWhenDisabled()
+	{
+		TestHiding hiding = new();
+		using RealControllerService service = Service(hiding);
+		var settings = new SettingsState(service, new MemorySettingsStore(new AppSettings
+		{
+			AutoStartBridge = true,
+			KnownControllers = [RememberedBt(BtId)]
+		}));
+
+		settings.AttachAutoStart();
+		Assert.Equal(["prehide"], hiding.Calls);
+		Assert.Equal([BtId], hiding.PreHideDevices);
+
+		settings.AutoStartBridge = false;
+		Assert.Equal(["prehide", "release standby"], hiding.Calls);
+
+		settings.AutoStartBridge = true;
+		Assert.Equal(["prehide", "release standby", "prehide"], hiding.Calls);
+	}
+
+	[Fact]
+	public async Task AutoStart_ManualStopStaysDisarmedWhileOnline_AndReArmsStandbyAfterDisconnect()
+	{
+		TestHiding hiding = new();
+		using RealControllerService service = Service(hiding);
+		var settings = new SettingsState(service, new MemorySettingsStore(new AppSettings
+		{
+			AutoStartBridge = true,
+			KnownControllers = [RememberedBt(BtId)]
+		}));
+		await service.RefreshHealthAsync();
+		settings.AttachAutoStart();
+		Assert.Equal(["prehide"], hiding.Calls);
+
+		// Controller powers on -> auto-start hands off to bridge once health sees it as startable.
+		controllers.Paired.Add(new HidDevice(TestLink.BtPath, 0x054C, 0x0CE6, 78, 547, 64));
+		controllers.Links.Enqueue(new TestLink());
+		service.RefreshPresence();
+		await service.RefreshHealthAsync();
+		WaitUntil(() => service.IsGameConnected);
+
+		// Manual stop while controller stays connected -> stays disarmed (no standby re-hide).
+		await service.StopBridgeAsync();
+		settings.CheckAutoStart();
+		Assert.Equal("restore", hiding.Calls[^1]);
+		Assert.Equal(1, hiding.Calls.Count(c => c == "prehide"));
+
+		// Controller disconnects -> auto-start re-arms standby pre-hide.
+		controllers.Paired.Clear();
+		service.RefreshPresence();
+		Assert.False(service.IsConnected);
+		Assert.Equal(2, hiding.Calls.Count(c => c == "prehide"));
+	}
+
+	[Fact]
+	public async Task AutoStart_StandbyWithRealHidHideService_HandsOffWithZeroGapAndRestoresOnStop()
+	{
+		string dir = Path.Combine(Path.GetTempPath(), "kopru-standby-" + Guid.NewGuid().ToString("N"));
+		try
+		{
+			var runner = new FakeHidHideRunner();
+			var hiding = new HidHideHidingService(
+				new Kopru.Core.Hiding.HidHideControl(runner, @"C:\HidHide\x64\HidHideCLI.exe"),
+				new Kopru.Core.Hiding.HidingStateStore(Path.Combine(dir, "ledger.json")));
+			using RealControllerService service = new(
+				new BridgeHost(controllers, new TestIdentity(true), new TestAttacher())
+				{
+					PollInterval = TimeSpan.FromMilliseconds(10),
+					MonitorInterval = TimeSpan.FromMilliseconds(10),
+					NoInputTimeout = Timeout.InfiniteTimeSpan
+				}, hiding, controllers, a => a(), _ => BtId, timers: false);
+			var settings = new SettingsState(service, new MemorySettingsStore(new AppSettings
+			{
+				AutoStartBridge = true,
+				KnownControllers = [RememberedBt(BtId)]
+			}));
+			await service.RefreshHealthAsync();
+			settings.AttachAutoStart();
+
+			Assert.True(runner.CloakOn);
+			Assert.Equal([BtId], runner.Devices);
+			Assert.Single(runner.Apps);
+			int callsBeforeConnect = runner.Calls.Count;
+
+			controllers.Paired.Add(new HidDevice(TestLink.BtPath, 0x054C, 0x0CE6, 78, 547, 64));
+			controllers.Links.Enqueue(new TestLink());
+			service.RefreshPresence();
+			await service.RefreshHealthAsync();
+			WaitUntil(() => service.IsGameConnected);
+
+			string[] handoffCalls = runner.Calls.Skip(callsBeforeConnect).ToArray();
+			Assert.DoesNotContain(handoffCalls, c =>
+				c.StartsWith("--dev-hide", StringComparison.Ordinal) || c.StartsWith("--dev-unhide", StringComparison.Ordinal) ||
+				c.StartsWith("--cloak-on", StringComparison.Ordinal) || c.StartsWith("--cloak-off", StringComparison.Ordinal) ||
+				c.StartsWith("--app-reg", StringComparison.Ordinal) || c.StartsWith("--app-unreg", StringComparison.Ordinal));
+			Assert.True(runner.CloakOn);
+			Assert.Equal([BtId], runner.Devices);
+
+			await service.StopBridgeAsync();
+			Assert.False(runner.CloakOn);
+			Assert.Empty(runner.Devices);
+			Assert.Single(runner.Apps); // Early app registration stays until shutdown.
+
+			await service.ShutdownAsync();
+			Assert.Empty(runner.Apps);
+		}
+		finally
+		{
+			if (Directory.Exists(dir))
+			{
+				Directory.Delete(dir, true);
+			}
+		}
+	}
+
+	[Fact]
+	public async Task StandbyHiding_RequestedBeforeKnownControllers_RetriesOnceRegistered()
+	{
+		TestHiding hiding = new();
+		using RealControllerService service = Service(hiding);
+
+		await service.SetStandbyHidingAsync(true);
+		Assert.Empty(hiding.Calls);
+
+		service.UseKnownControllers(() => [BtId]);
+		Assert.Equal(["prehide"], hiding.Calls);
+		Assert.Equal([BtId], hiding.PreHideDevices);
+	}
+
+	[Fact]
+	public async Task AutoStart_FailedStart_ReleasesStandbyHiding()
+	{
+		var fake = new FakeControllerService(ControllerKind.None, animate: false)
+		{
+			StartOverride = () => Task.FromException(new InvalidOperationException("boom"))
+		};
+		var settings = new SettingsState(fake, new MemorySettingsStore(new AppSettings { AutoStartBridge = true }));
+
+		settings.AttachAutoStart();
+		Assert.Equal([true], fake.StandbyCalls);
+
+		fake.IsConnected = true;
+		fake.RaiseStateChanged();
+		WaitUntil(() =>
+		{
+			lock (fake.StandbyCalls)
+			{
+				return fake.StandbyCalls.Count >= 2;
+			}
+		});
+		Assert.Equal([true, false], fake.StandbyCalls);
+		Assert.False(fake.IsBridgeRunning);
+		await Task.CompletedTask;
+	}
+
+	[Fact]
+	public async Task Shutdown_WaitsForInFlightStandbyPreHide_AndStopsHidingAfterIt()
+	{
+		TestHiding hiding = new()
+		{
+			PreHideEntered = new(TaskCreationOptions.RunContinuationsAsynchronously),
+			HoldPreHide = new(TaskCreationOptions.RunContinuationsAsynchronously)
+		};
+		using RealControllerService service = Service(hiding);
+		service.UseKnownControllers(() => [BtId]);
+
+		Task preHide = service.SetStandbyHidingAsync(true);
+		await hiding.PreHideEntered.Task;
+
+		Task shutdown = service.ShutdownAsync();
+		await Task.Delay(50);
+		Assert.False(shutdown.IsCompleted);
+
+		hiding.HoldPreHide.SetResult();
+		await Task.WhenAll(preHide, shutdown);
+
+		Assert.Equal(["prehide", "restore", "release early"], hiding.Calls);
+
+		await service.SetStandbyHidingAsync(true);
+		Assert.Equal(["prehide", "restore", "release early"], hiding.Calls);
 	}
 }

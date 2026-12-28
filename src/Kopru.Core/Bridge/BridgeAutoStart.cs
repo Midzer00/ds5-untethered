@@ -10,6 +10,8 @@ public sealed class BridgeAutoStart
 	private bool _armed = true;
 	private bool _present;
 
+	public bool IsArmed => _armed;
+
 	// Called on every state change. True: start the bridge now.
 	public bool Update(bool enabled, bool ready, bool controllerPresent, bool running)
 	{
@@ -17,6 +19,7 @@ public sealed class BridgeAutoStart
 		{
 			// Gone: the next connection counts as a reconnect.
 			_present = false;
+			_armed = true;
 			return false;
 		}
 		if (!_present)

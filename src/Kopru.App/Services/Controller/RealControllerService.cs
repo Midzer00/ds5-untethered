@@ -281,6 +281,10 @@ public sealed partial class RealControllerService : IControllerService, IMicLeve
 		}
 		AppLog.Write("virtual controller start: " + reason);
 		started = true;
+		lock (gate)
+		{
+			standbyHidingRequested = false;
+		}
 		SetMeter(true);
 		hidHideAppAllowed = null;
 		controllerHidden = null;
@@ -309,6 +313,10 @@ public sealed partial class RealControllerService : IControllerService, IMicLeve
 		}
 		AppLog.Write("virtual controller stop: " + reason);
 		started = false;
+		lock (gate)
+		{
+			standbyHidingRequested = false;
+		}
 		SetMeter(false);
 		await StopOthersAsync(reason).ConfigureAwait(false);
 		await host.StopAsync(reason).ConfigureAwait(false);
@@ -557,9 +565,16 @@ public sealed partial class RealControllerService : IControllerService, IMicLeve
 	{
 		Dispose();
 		started = false;
+		lock (gate)
+		{
+			standbyHidingRequested = false;
+		}
 		Volatile.Write(ref meterRunning, 0);
 		await StopOthersAsync("app exit").ConfigureAwait(false);
 		await host.StopAsync("app exit").ConfigureAwait(false);
+		// Wait for any in-flight standby pre-hide/release before stopping hiding, so it cannot re-hide on exit.
+		await standbyGate.WaitAsync().ConfigureAwait(false);
+		standbyGate.Release();
 		if (IsSessionEnding())
 		{
 			// Windows starts no programs now, so HidHideCLI would fail with an error window; the next start recovers it.
