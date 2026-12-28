@@ -1325,7 +1325,8 @@ public sealed class BluetoothSession : IDisposable
 				Audio.IWiredAudioSink? sink = Volatile.Read(ref wiredAudio);
 				SpeakerAudioSender? s = speaker;
 				// While the wired endpoint plays the speaker, no Opus frame is taken from its Bluetooth sender.
-				bool speech = sink == null && s != null && s.TakeFrame(opus);
+				string? speakerAdaptiveLog = null;
+				bool speech = sink == null && s != null && s.TakeFrame(opus, out speakerAdaptiveLog);
 				sound |= speech;
 				if (sink != null)
 				{
@@ -1484,6 +1485,10 @@ public sealed class BluetoothSession : IDisposable
 				{
 					// After the first report, so the log's file write never delays the first hit after silence.
 					Diagnostics.AppLog.Write($"bt: haptics stream: started ({reason}{(firstToUsb ? ", over USB audio" : "")})");
+				}
+				if (speakerAdaptiveLog != null)
+				{
+					Diagnostics.AppLog.Write(speakerAdaptiveLog);
 				}
 				next += interval;
 				long waitStarted = Stopwatch.GetTimestamp();

@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Kopru.Core.Tests;
 
+[Collection("AppLog")]
 public class AdaptiveSpeakerBufferTests
 {
 	private static byte[] FourChannel(int frames, Func<int, (short L, short R)> sample)
@@ -283,5 +284,273 @@ public class AdaptiveSpeakerBufferTests
 		outL.Clear();
 		for (int i = 0; i < 480; i++) resampler.Process(0f, 0f, (l, _) => outL.Add(l));
 		Assert.All(outL.Skip(StereoResampler.Taps), v => Assert.Equal(0f, v));
+	}
+
+	[Fact]
+	public void AdaptiveSpeaker_LogsTargetTransitionsAndUnderruns()
+	{
+		System.Collections.Concurrent.ConcurrentQueue<string> lines = new();
+		void OnLine(string line)
+		{
+			if (line.StartsWith("speaker: adaptive buffer", StringComparison.Ordinal))
+			{
+				lines.Enqueue(line);
+			}
+		}
+
+		Kopru.Core.Diagnostics.AppLog.Written += OnLine;
+		try
+		{
+			using SpeakerAudioSender sender = new(new FakeOpusEncoder(), adaptiveBuffer: true);
+			byte[] opus = new byte[SpeakerReports.OpusFrameBytes];
+			byte[] chunk = FourChannel(480, _ => (3000, 3000));
+
+			for (int i = 0; i < 3; i++) sender.Push(chunk);
+			Assert.True(sender.TakeFrame(opus));
+
+			for (int i = 0; i < 6 && sender.Underruns == 0; i++)
+			{
+				sender.Push(FourChannel(48, _ => (3000, 3000)));
+				sender.TakeFrame(opus);
+			}
+			Assert.Equal(1, sender.Underruns);
+			Assert.Contains(lines, l => l.Contains("underrun #1", StringComparison.Ordinal));
+
+			const double ReportMs = 32.0 / 3;
+			double nextChunk = 0, nextReport = 0;
+			for (int i = 0; i < 4; i++) sender.Push(chunk);
+			while (nextReport < 45_000)
+			{
+				if (nextChunk <= nextReport)
+				{
+					sender.Push(chunk);
+					nextChunk += 10;
+				}
+				else
+				{
+					sender.TakeFrame(opus);
+					nextReport += ReportMs;
+				}
+			}
+			Assert.Contains(lines, l => l.Contains("relax min headroom", StringComparison.Ordinal));
+
+			int beforeSteady = lines.Count;
+			while (nextReport < 55_000)
+			{
+				if (nextChunk <= nextReport)
+				{
+					sender.Push(chunk);
+					nextChunk += 10;
+				}
+				else
+				{
+					sender.TakeFrame(opus);
+					nextReport += ReportMs;
+				}
+			}
+			Assert.Equal(beforeSteady, lines.Count);
+		}
+		finally
+		{
+			Kopru.Core.Diagnostics.AppLog.Written -= OnLine;
+		}
+	}
+
+	[Fact]
+	public void AdaptiveSpeaker_LogsNearMissStallPartialPushAndAtMaxUnderrun()
+	{
+		System.Collections.Concurrent.ConcurrentQueue<string> lines = new();
+		void OnLine(string line)
+		{
+			if (line.StartsWith("speaker: adaptive buffer", StringComparison.Ordinal))
+			{
+				lines.Enqueue(line);
+			}
+		}
+
+		Kopru.Core.Diagnostics.AppLog.Written += OnLine;
+		try
+		{
+			byte[] opus = new byte[SpeakerReports.OpusFrameBytes];
+			byte[] chunk = FourChannel(480, _ => (3000, 3000));
+
+			using (SpeakerAudioSender nearMiss = new(new FakeOpusEncoder(), adaptiveBuffer: true))
+			{
+				for (int i = 0; i < 3; i++) nearMiss.Push(chunk);
+				Assert.True(nearMiss.TakeFrame(opus));
+				nearMiss.Push(FourChannel(370, _ => (3000, 3000)));
+				Assert.True(nearMiss.TakeFrame(opus));
+				nearMiss.Push(FourChannel(16, _ => (3000, 3000)));
+				Assert.True(nearMiss.TakeFrame(opus));
+			}
+			Assert.Contains(lines, l => l.Contains("near-miss headroom", StringComparison.Ordinal));
+
+			using (SpeakerAudioSender stall = new(new FakeOpusEncoder(), adaptiveBuffer: true))
+			{
+				for (int i = 0; i < 3; i++) stall.Push(chunk);
+				Assert.True(stall.TakeFrame(opus));
+				stall.Push(FourChannel(370, _ => (3000, 3000)));
+				Assert.True(stall.TakeFrame(opus));
+				Assert.True(stall.TakeFrame(opus));
+				stall.Push(chunk);
+			}
+			Assert.Contains(lines, l => l.Contains("stall headroom", StringComparison.Ordinal));
+
+			using (SpeakerAudioSender partial = new(new FakeOpusEncoder(), adaptiveBuffer: true))
+			{
+				for (int i = 0; i < 3; i++) partial.Push(chunk);
+				Assert.True(partial.TakeFrame(opus));
+				Assert.True(partial.TakeFrame(opus));
+				partial.Push(new byte[8]);
+				Assert.True(partial.TakeFrame(opus));
+				partial.Push(new byte[] { 0x01, 0x02 });
+				Assert.Equal(1, partial.Underruns);
+			}
+			Assert.Contains(lines, l => l.Contains("21 -> 32 ms (960 -> 1440 samples, underrun #1)", StringComparison.Ordinal));
+
+			static void TriggerUnderrun(SpeakerAudioSender sender, byte[] opusBuf, byte[] fillChunk, byte[] resumeChunk)
+			{
+				while (!sender.TakeFrame(opusBuf))
+				{
+					sender.Push(fillChunk);
+				}
+				while (sender.Buffered >= SpeakerAudioSender.FrameSamples)
+				{
+					sender.Push(new byte[8]);
+					sender.TakeFrame(opusBuf);
+				}
+				sender.Push(new byte[8]);
+				sender.TakeFrame(opusBuf);
+				sender.Push(resumeChunk);
+			}
+
+			using (SpeakerAudioSender atMax = new(new FakeOpusEncoder(), adaptiveBuffer: true))
+			{
+				while (atMax.CurrentTargetSamples < SpeakerAudioSender.TargetSamples)
+				{
+					TriggerUnderrun(atMax, opus, chunk, chunk);
+				}
+				Assert.Equal(SpeakerAudioSender.TargetSamples, atMax.CurrentTargetSamples);
+				TriggerUnderrun(atMax, opus, chunk, chunk);
+			}
+			Assert.Contains(lines, l => l.Contains("(at max 53 ms, 2400 samples)", StringComparison.Ordinal));
+
+			int beforeStatic = lines.Count;
+			using (SpeakerAudioSender staticSender = new(new FakeOpusEncoder(), adaptiveBuffer: false))
+			{
+				TriggerUnderrun(staticSender, opus, chunk, chunk);
+				Assert.Equal(1, staticSender.Underruns);
+			}
+			Assert.Equal(beforeStatic, lines.Count);
+		}
+		finally
+		{
+			Kopru.Core.Diagnostics.AppLog.Written -= OnLine;
+		}
+	}
+
+	private sealed class TickWait(Action<int> onTick) : Kopru.Core.Bluetooth.IPreciseWait
+	{
+		private int ticks;
+
+		public bool HighResolution => true;
+
+		public bool WaitUntil(long timestamp, bool spinFinal, WaitHandle? wake = null)
+		{
+			onTick(++ticks);
+			return true;
+		}
+
+		public void Idle()
+		{
+		}
+
+		public void Dispose()
+		{
+		}
+	}
+
+	private sealed class CallbackLink(Action onWrite) : Kopru.Core.Hid.IHidLink
+	{
+		private readonly ManualResetEventSlim closed = new();
+
+		public Kopru.Core.Hid.HidDevice Device { get; } = new("\\\\?\\hid#{00001124-0000-1000-8000-00805f9b34fb}_cb", 0x054C, 0x0CE6, 78, 547, 64);
+
+		public int Read(Span<byte> buffer)
+		{
+			closed.Wait();
+			throw new IOException("closed");
+		}
+
+		public void Write(ReadOnlySpan<byte> report) => onWrite();
+
+		public byte[] GetFeature(byte reportId) => new byte[64];
+
+		public void CancelRead() => closed.Set();
+
+		public void Dispose()
+		{
+			closed.Set();
+			closed.Dispose();
+		}
+	}
+
+	[Fact]
+	public void SessionLogsAdaptiveBufferTransitionAfterWrite()
+	{
+		System.Collections.Concurrent.ConcurrentQueue<string> adaptiveLines = new();
+		int adaptiveAtWrite = -1;
+		int adaptiveAfterStream = -1;
+		void OnLine(string line)
+		{
+			if (line.StartsWith("speaker: adaptive buffer", StringComparison.Ordinal))
+			{
+				adaptiveLines.Enqueue(line);
+			}
+		}
+
+		Kopru.Core.Diagnostics.AppLog.Written += OnLine;
+		try
+		{
+			int reportIndex = 0;
+			CallbackLink link = new(() =>
+			{
+				if (reportIndex == 2)
+				{
+					adaptiveAtWrite = adaptiveLines.Count;
+				}
+				reportIndex++;
+			});
+			using Kopru.Core.Bluetooth.BluetoothSession session = new(link)
+			{
+				Speaker = new SpeakerAudioSender(new FakeOpusEncoder(), adaptiveBuffer: true)
+			};
+			session.PreciseWaitFactory = () => new TickWait(tick =>
+			{
+				if (tick == 1)
+				{
+					session.PushSpeakerAudio(FourChannel(370, _ => (3000, 3000)));
+				}
+				else if (tick == 2)
+				{
+					session.PushSpeakerAudio(FourChannel(16, _ => (3000, 3000)));
+				}
+				else if (tick == 3)
+				{
+					adaptiveAfterStream = adaptiveLines.Count;
+				}
+			});
+
+			session.PushSpeakerAudio(FourChannel(480 * 3, _ => (3000, 3000)));
+			Assert.True(SpinWait.SpinUntil(() => session.HapticsStreams == 1 && !session.IsHapticsStreaming, 3000));
+		}
+		finally
+		{
+			Kopru.Core.Diagnostics.AppLog.Written -= OnLine;
+		}
+
+		Assert.Equal(0, adaptiveAtWrite);
+		Assert.True(adaptiveAfterStream >= 1, $"expected adaptive log after link.Write, got {adaptiveAfterStream}");
+		Assert.Contains(adaptiveLines, l => l.Contains("near-miss headroom", StringComparison.Ordinal));
 	}
 }

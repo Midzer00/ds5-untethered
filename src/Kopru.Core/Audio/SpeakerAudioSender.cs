@@ -498,25 +498,31 @@ public sealed class SpeakerAudioSender : IDisposable
 	// audio: int16 LE interleaved, 4 channels at 48 kHz (any chunking).
 	public void Push(ReadOnlySpan<byte> audio)
 	{
+		string? adaptiveLog = null;
 		lock (gate)
 		{
 			if (!audio.IsEmpty)
 			{
 				if (ranDry)
 				{
-					Interlocked.Increment(ref underruns);
+					long totalUnderruns = Interlocked.Increment(ref underruns);
 					fadeIn = FadeSamples;
 					ranDry = false;
 					if (adaptiveBuffer)
 					{
+						int before = currentTarget;
 						GrowTarget(FrameSamples);
+						adaptiveLog = before == currentTarget
+							? string.Create(System.Globalization.CultureInfo.InvariantCulture,
+								$"speaker: adaptive buffer underrun #{totalUnderruns} (at max {Milliseconds(currentTarget)} ms, {currentTarget} samples)")
+							: FormatAdaptiveChange(before, currentTarget, $"underrun #{totalUnderruns}");
 					}
 				}
 				else if (adaptiveBuffer && pendingStallHeadroom < int.MaxValue)
 				{
 					// Previous take(s) saw takesSincePush > 0 and more audio arrived before StoppedAfterTakes:
 					// commit the stalled trough now so mid-stream USB/IP stalls are never blind to adaptive control.
-					ObserveAdaptiveHeadroom(pendingStallHeadroom);
+					adaptiveLog = ObserveAdaptiveHeadroom(pendingStallHeadroom, "stall");
 				}
 				pendingStallHeadroom = int.MaxValue;
 			}
@@ -527,20 +533,26 @@ public sealed class SpeakerAudioSender : IDisposable
 				audio[..take].CopyTo(partial.AsSpan(partialLength));
 				partialLength += take;
 				audio = audio[take..];
-				if (partialLength < FrameBytes)
+				if (partialLength >= FrameBytes)
 				{
-					return;
+					Input(partial);
+					partialLength = 0;
 				}
-				Input(partial);
-				partialLength = 0;
 			}
-			while (audio.Length >= FrameBytes)
+			if (partialLength == 0)
 			{
-				Input(audio[..FrameBytes]);
-				audio = audio[FrameBytes..];
+				while (audio.Length >= FrameBytes)
+				{
+					Input(audio[..FrameBytes]);
+					audio = audio[FrameBytes..];
+				}
+				audio.CopyTo(partial);
+				partialLength = audio.Length;
 			}
-			audio.CopyTo(partial);
-			partialLength = audio.Length;
+		}
+		if (adaptiveLog != null)
+		{
+			Diagnostics.AppLog.Write(adaptiveLog);
 		}
 	}
 
@@ -549,6 +561,19 @@ public sealed class SpeakerAudioSender : IDisposable
 	// StoppedAfterTakes calls): then what is left goes out, faded and padded with silence at the end.
 	public bool TakeFrame(Span<byte> opus)
 	{
+		bool took = TakeFrame(opus, out string? adaptiveLog);
+		if (adaptiveLog != null)
+		{
+			Diagnostics.AppLog.Write(adaptiveLog);
+		}
+		return took;
+	}
+
+	// Same as TakeFrame(Span<byte>), returning any adaptive-buffer transition line so BluetoothSession can log after
+	// link.Write(report).
+	internal bool TakeFrame(Span<byte> opus, out string? adaptiveLog)
+	{
+		adaptiveLog = null;
 		lock (gate)
 		{
 			takesSincePush = pushedSinceTake ? 0 : Math.Min(takesSincePush + 1, StoppedAfterTakes);
@@ -576,7 +601,7 @@ public sealed class SpeakerAudioSender : IDisposable
 			{
 				minLevel = Math.Min(minLevel, count);
 				maxLevel = Math.Max(maxLevel, count);
-				AdaptTarget();
+				adaptiveLog = AdaptTarget();
 				Steer();
 			}
 			FillFrame(sending);
@@ -590,51 +615,64 @@ public sealed class SpeakerAudioSender : IDisposable
 
 	// Adjusts currentTarget in adaptive mode: grows proactively before an underrun when headroom gets tight, and relaxes
 	// back toward MinAdaptiveTargetSamples after sustained clean takes with generous headroom.
-	private void AdaptTarget()
+	private string? AdaptTarget()
 	{
 		if (!adaptiveBuffer)
 		{
-			return;
+			return null;
 		}
 		// If this take will run dry, FillFrame sets ranDry and Push grows on the actual underrun (avoid double-counting).
 		if (count < FrameSamples)
 		{
 			pendingStallHeadroom = int.MaxValue;
-			return;
+			return null;
 		}
 		int headroom = count - FrameSamples;
 		if (takesSincePush > 0)
 		{
 			// Defer until the next Push confirms a mid-stream stall; if the game stopped, !sending discards it.
 			pendingStallHeadroom = Math.Min(pendingStallHeadroom, headroom);
-			return;
+			return null;
 		}
-		ObserveAdaptiveHeadroom(headroom);
+		return ObserveAdaptiveHeadroom(headroom, "near-miss");
 	}
 
-	private void ObserveAdaptiveHeadroom(int headroom)
+	private string? ObserveAdaptiveHeadroom(int headroom, string source)
 	{
 		if (adaptiveGrowCooldown > 0)
 		{
 			adaptiveGrowCooldown--;
-			return;
+			return null;
 		}
 		if (headroom < AdaptiveNearUnderrunMargin)
 		{
+			int before = currentTarget;
 			GrowTarget(AdaptiveGrowStep);
-			return;
+			return before == currentTarget
+				? null
+				: FormatAdaptiveChange(before, currentTarget, $"{source} headroom {headroom} samples");
 		}
 		adaptiveMinHeadroom = Math.Min(adaptiveMinHeadroom, headroom);
 		if (++adaptiveCleanTakes >= AdaptiveRelaxTakes)
 		{
+			string? log = null;
 			if (currentTarget > MinAdaptiveTargetSamples && adaptiveMinHeadroom > AdaptiveShrinkMargin)
 			{
+				int before = currentTarget;
+				int minHeadroom = adaptiveMinHeadroom;
 				currentTarget = Math.Max(currentTarget - AdaptiveShrinkStep, MinAdaptiveTargetSamples);
+				log = FormatAdaptiveChange(before, currentTarget, $"relax min headroom {minHeadroom} samples");
 			}
 			adaptiveCleanTakes = 0;
 			adaptiveMinHeadroom = int.MaxValue;
+			return log;
 		}
+		return null;
 	}
+
+	private static string FormatAdaptiveChange(int before, int after, string reason) =>
+		string.Create(System.Globalization.CultureInfo.InvariantCulture,
+			$"speaker: adaptive buffer {Milliseconds(before)} -> {Milliseconds(after)} ms ({before} -> {after} samples, {reason})");
 
 	private void GrowTarget(int step)
 	{
