@@ -70,7 +70,7 @@ public sealed partial class BridgeHost
 			}
 			if (sender == null)
 			{
-				sender = new SpeakerAudioSender(SpeakerEncoderFactory()) { Volume = s.SpeakerVolume, HeadphoneVolume = s.HeadphoneVolume };
+				sender = new SpeakerAudioSender(SpeakerEncoderFactory(), SpeakerAudioSender.AdaptiveDefault) { Volume = s.SpeakerVolume, HeadphoneVolume = s.HeadphoneVolume };
 				lock (c.SpeakerSenders)
 				{
 					c.SpeakerSenders.Add(sender);
