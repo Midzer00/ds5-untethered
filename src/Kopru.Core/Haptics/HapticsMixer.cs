@@ -125,9 +125,17 @@ public sealed class HapticsMixer
 
 	public const int CushionRelaxTakes = 3000; // ~32 s of 10.67 ms takes
 
+	// Sustained excess trim: if the ring's minimum fill stays strictly above take + cushion + margin for this many
+	// consecutive takes (~1.6 s), the extra frames are permanent latency (e.g. a startup burst or relaxed cushion) rather
+	// than a transient late burst, and are crossfade-trimmed back to take + cushion.
+	public const int SustainedTrimTakes = 150;
+	public const int SustainedTrimMargin = 8;
+
 	private bool holding;
 
-	private int cushion = MinCushionFrames, cushionMax = MinCushionFrames, cleanTakes;
+	private int cushion = MinCushionFrames, cushionMax = MinCushionFrames, cushionBeforeHold = MinCushionFrames, cleanTakes;
+
+	private int sustainedTakes, sustainedMinBuffered = int.MaxValue;
 
 	private int fadeIn, fadeOut;
 
@@ -179,10 +187,17 @@ public sealed class HapticsMixer
 		bool sound = false;
 		lock (gate)
 		{
-			// Leaving hold mode (the game's audio stopped feeding): play on from whatever is buffered.
+			// Leaving hold mode (the game's audio stopped feeding): if we entered hold only because the stream ended (never
+			// resumed mid-stream), undo the tentative cushion step so stopping audio does not inflate future latency.
+			if (holding)
+			{
+				cushion = cushionBeforeHold;
+			}
 			holding = false;
 			fadeIn = fadeOut = 0;
 			gapFrames = 0;
+			sustainedTakes = 0;
+			sustainedMinBuffered = int.MaxValue;
 			for (int i = 0; i < left.Length; i++)
 			{
 				(sbyte l, sbyte r) = (0, 0);
@@ -224,11 +239,33 @@ public sealed class HapticsMixer
 				gapFrames = 0;
 			}
 			// Too much buffered: skip the oldest frames, crossfading from them (no crossfade right after a hold: that
-			// fades in from silence anyway).
+			// fades in from silence anyway). Transient bursts get TrimSlackFrames of headroom; sustained excess that never
+			// dips near take + cushion across SustainedTrimTakes is also crossfade-trimmed so latency cannot stay trapped.
+			int beforeTrim = count;
 			int crossfade = 0, from = head;
+			int skip = 0;
 			if (!holding && count > left.Length + cushion + TrimSlackFrames)
 			{
-				int skip = count - (left.Length + cushion);
+				skip = count - (left.Length + cushion);
+				sustainedTakes = 0;
+				sustainedMinBuffered = int.MaxValue;
+			}
+			else if (!holding)
+			{
+				sustainedMinBuffered = Math.Min(sustainedMinBuffered, count);
+				if (++sustainedTakes >= SustainedTrimTakes)
+				{
+					int desired = left.Length + cushion;
+					if (sustainedMinBuffered > desired + SustainedTrimMargin)
+					{
+						skip = Math.Min(sustainedMinBuffered - desired, count - desired);
+					}
+					sustainedTakes = 0;
+					sustainedMinBuffered = int.MaxValue;
+				}
+			}
+			if (skip > 0)
+			{
 				for (int k = 0; k < skip; k++)
 				{
 					(sbyte sl, sbyte sr) = ring[(head + k) % MaxFrames];
@@ -282,6 +319,7 @@ public sealed class HapticsMixer
 						fadeOut = FadeFrames;
 						fadeFromLeft = lastLeft;
 						fadeFromRight = lastRight;
+						cushionBeforeHold = cushion;
 						cushion = Math.Min(cushion + CushionStep, MaxCushionFrames);
 						cushionMax = Math.Max(cushionMax, cushion);
 					}
@@ -307,6 +345,14 @@ public sealed class HapticsMixer
 			}
 			if (ranDry || holding)
 			{
+				cleanTakes = 0;
+				sustainedTakes = 0;
+				sustainedMinBuffered = int.MaxValue;
+			}
+			else if (cushion > MinCushionFrames && beforeTrim < left.Length + CushionStep + FadeFrames)
+			{
+				// This take dipped close enough to underrun that relaxing cushion by CushionStep would starve on a
+				// repeat of the same stall: restart the relax window from now.
 				cleanTakes = 0;
 			}
 			else if (++cleanTakes >= CushionRelaxTakes)
