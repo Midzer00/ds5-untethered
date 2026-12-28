@@ -336,10 +336,10 @@ public class GameModeTests
 		Assert.Equal(["keys", "catalog", "memory"], order);
 		Assert.NotNull(received);
 
-		// Steam catalog removal migrates pad type & Xbox triggers to steam:<id>, but never marks steam:<id> as native DualSense.
+		// Steam catalog removal migrates pad type & Xbox triggers to steam:<id>, leaves native entry untouched, and never marks steam:<id> as native DualSense.
 		Assert.Null(games.PadChoiceFor("Control"));
 		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, games.PadChoiceFor("steam:870780"));
-		Assert.DoesNotContain("Control", games.NativeGames, StringComparer.OrdinalIgnoreCase);
+		Assert.Contains("Control", games.NativeGames, StringComparer.OrdinalIgnoreCase);
 		Assert.DoesNotContain("steam:870780", games.NativeGames, StringComparer.OrdinalIgnoreCase);
 		Assert.Contains("steam:870780", games.LearnedTriggerGames, StringComparer.OrdinalIgnoreCase);
 		Assert.DoesNotContain("Control", games.LearnedTriggerGames, StringComparer.OrdinalIgnoreCase);
@@ -355,10 +355,10 @@ public class GameModeTests
 		Assert.DoesNotContain("Old Name", games.NativeGames, StringComparer.OrdinalIgnoreCase);
 		Assert.Contains("New Name", games.LearnedTriggerGames, StringComparer.OrdinalIgnoreCase);
 
-		// Non-Steam catalog removal prunes all stores.
-		Assert.Null(games.PadChoiceFor("Non-Steam Removed"));
-		Assert.DoesNotContain("Non-Steam Removed", games.NativeGames, StringComparer.OrdinalIgnoreCase);
-		Assert.DoesNotContain("Non-Steam Removed", games.LearnedTriggerGames, StringComparer.OrdinalIgnoreCase);
+		// Non-Steam catalog removal leaves all stores untouched so returning games keep their settings.
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, games.PadChoiceFor("Non-Steam Removed"));
+		Assert.Contains("Non-Steam Removed", games.NativeGames, StringComparer.OrdinalIgnoreCase);
+		Assert.Contains("Non-Steam Removed", games.LearnedTriggerGames, StringComparer.OrdinalIgnoreCase);
 
 		// Unprefixed XboxTriggerGame survives removal from supported-games.
 		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.XboxSeries, games.PadChoiceFor("Fortnite"));
@@ -375,56 +375,37 @@ public class GameModeTests
 	}
 
 	[Fact]
-	public void PruneUnknownGameKeys_PreservesValidAndExternalKeys_AndNoOpsOnEmptyCatalog()
+	public void SetCatalog_NonSteamGameRemovedAndReturned_KeepsSavedChoices()
 	{
-		var catalog = new GameCatalog(
+		var withGame = new GameCatalog(
 		[
-			new CatalogGame("Star Wars Jedi: Fallen Order", ["starwarsjedifallenorder.exe"], 1172380, true, true),
+			new CatalogGame("Non-Steam Game", ["nonsteam.exe"], null, true, true),
 			new CatalogGame("Returnal", ["Returnal-Win64-Shipping.exe"], 1649240, true, true)
 		]);
-		var games = new GameModeController(catalog, new GameWatcher(catalog, new FakeProcesses()), null);
-		games.TriggerGames = new XboxTriggerGames([new XboxTriggerGame("Fortnite", null, ["FortniteClient.exe"])]);
-		games.LoadMemory(new GameMemory(
-			[new UserGame("My Indie", @"D:\Games\myindie.exe")],
+		var withoutGame = new GameCatalog(
+		[
+			new CatalogGame("Returnal", ["Returnal-Win64-Shipping.exe"], 1649240, true, true)
+		]);
+		var games = new GameModeController(withGame, new GameWatcher(withGame, new FakeProcesses()), null);
+		games.LoadMemory(new GameMemory([],
 			PadTypes: new Dictionary<string, Kopru.Core.Virtual.VirtualPadType>(StringComparer.OrdinalIgnoreCase)
 			{
-				["Control"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
-				["Removed Game: Director's Cut"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
-				["Star Wars Jedi: Fallen Order"] = Kopru.Core.Virtual.VirtualPadType.DualSense,
-				["steam:870780"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
-				["steam:999999"] = Kopru.Core.Virtual.VirtualPadType.DualShock4,
-				["epic:Foo"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
-				["Fortnite"] = Kopru.Core.Virtual.VirtualPadType.XboxSeries,
-				["myindie.exe"] = Kopru.Core.Virtual.VirtualPadType.Xbox360
+				["Non-Steam Game"] = Kopru.Core.Virtual.VirtualPadType.Xbox360
 			},
-			NativeGames: ["Control", "Removed Game: Director's Cut", "steam:870780", "myindie.exe"],
-			XboxTriggerGames: ["Control", "Fortnite", "epic:Foo"]));
+			NativeGames: ["Non-Steam Game"],
+			XboxTriggerGames: ["Non-Steam Game"]));
 
-		int memoryChanged = 0;
-		games.MemoryChanged += () => memoryChanged++;
+		games.SetCatalog(withoutGame);
+		Assert.False(games.IsKnownOrExternalKey("Non-Steam Game"));
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, games.PadChoiceFor("Non-Steam Game"));
+		Assert.Contains("Non-Steam Game", games.NativeGames, StringComparer.OrdinalIgnoreCase);
+		Assert.Contains("Non-Steam Game", games.LearnedTriggerGames, StringComparer.OrdinalIgnoreCase);
 
-		Assert.True(games.PruneUnknownGameKeys());
-		Assert.Equal(1, memoryChanged);
-
-		Assert.Null(games.PadChoiceFor("Control"));
-		Assert.Null(games.PadChoiceFor("Removed Game: Director's Cut"));
-		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.DualSense, games.PadChoiceFor("Star Wars Jedi: Fallen Order"));
-		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, games.PadChoiceFor("steam:870780"));
-		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.DualShock4, games.PadChoiceFor("steam:999999"));
-		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, games.PadChoiceFor("epic:Foo"));
-		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.XboxSeries, games.PadChoiceFor("Fortnite"));
-		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, games.PadChoiceFor("myindie.exe"));
-
-		Assert.Equal(["myindie.exe", "steam:870780"], games.NativeGames);
-		Assert.Equal(["epic:Foo", "Fortnite"], games.LearnedTriggerGames);
-		Assert.False(games.PruneUnknownGameKeys());
-
-		// Empty catalog must never prune anything.
-		var empty = new GameModeController(GameCatalog.Empty, new GameWatcher(GameCatalog.Empty, new FakeProcesses()), null);
-		empty.LoadMemory(new GameMemory([],
-			PadTypes: new Dictionary<string, Kopru.Core.Virtual.VirtualPadType> { ["Control"] = Kopru.Core.Virtual.VirtualPadType.Xbox360 }));
-		Assert.False(empty.PruneUnknownGameKeys());
-		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, empty.PadChoiceFor("Control"));
+		games.SetCatalog(withGame);
+		Assert.True(games.IsKnownOrExternalKey("Non-Steam Game"));
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, games.PadChoiceFor("Non-Steam Game"));
+		Assert.Contains("Non-Steam Game", games.NativeGames, StringComparer.OrdinalIgnoreCase);
+		Assert.Contains("Non-Steam Game", games.LearnedTriggerGames, StringComparer.OrdinalIgnoreCase);
 	}
 
 	private static (GameModeController, FakeProcesses) Setup()

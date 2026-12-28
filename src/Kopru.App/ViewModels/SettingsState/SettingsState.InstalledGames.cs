@@ -127,7 +127,7 @@ public sealed partial class SettingsState
 		Dictionary<string, string>? next = null;
 		foreach (GameKeyChange change in changes)
 		{
-			if (string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
+			if (string.IsNullOrWhiteSpace(change.NewKey) || string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
 			{
 				continue;
 			}
@@ -143,10 +143,7 @@ public sealed partial class SettingsState
 			{
 				continue;
 			}
-			if (!string.IsNullOrWhiteSpace(change.NewKey))
-			{
-				next.TryAdd(change.NewKey, path);
-			}
+			next.TryAdd(change.NewKey, path);
 		}
 		if (next == null)
 		{
@@ -156,44 +153,24 @@ public sealed partial class SettingsState
 		return true;
 	}
 
-	private bool PruneStartFiles(Func<string, bool> isKnown)
-	{
-		if (StartFiles.Count == 0)
-		{
-			return false;
-		}
-		List<string> stale = StartFiles.Keys.Where(k => !isKnown(k)).ToList();
-		if (stale.Count == 0)
-		{
-			return false;
-		}
-		var next = new Dictionary<string, string>(StartFiles, StringComparer.OrdinalIgnoreCase);
-		foreach (string key in stale)
-		{
-			next.Remove(key);
-		}
-		StartFiles = next;
-		return true;
-	}
-
-	private bool ReconcileSeenGames(GameCatalog catalog, IEnumerable<GameKeyChange>? changes = null)
+	private bool ApplySeenGameKeyChanges(GameCatalog catalog, IEnumerable<GameKeyChange> changes)
 	{
 		if (catalog.Games.Count == 0 || SeenGames.Count == 0)
 		{
 			return false;
 		}
-		Dictionary<string, string>? renames = null;
-		if (changes != null)
+		var renames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		foreach (GameKeyChange change in changes)
 		{
-			foreach (GameKeyChange change in changes)
+			if (!string.IsNullOrWhiteSpace(change.NewKey) && catalog.FindByKey(change.NewKey) != null
+				&& !string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
 			{
-				if (!string.IsNullOrWhiteSpace(change.NewKey) && catalog.FindByKey(change.NewKey) != null
-					&& !string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
-				{
-					renames ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-					renames[change.OldKey] = change.NewKey;
-				}
+				renames[change.OldKey] = change.NewKey;
 			}
+		}
+		if (renames.Count == 0)
+		{
+			return false;
 		}
 		var existing = new HashSet<string>(SeenGames.Select(s => s.Name), StringComparer.OrdinalIgnoreCase);
 		var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -202,7 +179,7 @@ public sealed partial class SettingsState
 		foreach (SeenGame entry in SeenGames)
 		{
 			string name = entry.Name;
-			if (renames != null && renames.TryGetValue(name, out string? renamed))
+			if (renames.TryGetValue(name, out string? renamed))
 			{
 				if (existing.Contains(renamed))
 				{
@@ -212,7 +189,7 @@ public sealed partial class SettingsState
 				name = renamed;
 				changed = true;
 			}
-			if (catalog.FindByKey(name) == null || !seen.Add(name))
+			if (!seen.Add(name))
 			{
 				changed = true;
 				continue;

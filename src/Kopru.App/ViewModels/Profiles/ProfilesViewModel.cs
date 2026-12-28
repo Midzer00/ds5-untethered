@@ -157,6 +157,7 @@ public sealed partial class ProfilesViewModel : ViewModelBase
 		_createEditor = createEditor ?? (() => new GamePanelViewModel(settings, () => null));
 		Rebuild();
 		settings.ProfilesChanged += Rebuild;
+		settings.CatalogChanged += Rebuild;
 	}
 
 	// The profile editor (closed while its EditedProfileId is null).
@@ -297,13 +298,12 @@ public sealed partial class ProfilesViewModel : ViewModelBase
 	private void Rebuild()
 	{
 		ProfileBook book = _settings.Profiles;
-		IReadOnlyDictionary<string, string> games = book.GameProfiles;
 		string active = book.ActiveId;
 		Items.Clear();
 		int i = 1;
 		foreach (ControllerProfile p in book.Profiles)
 		{
-			Items.Add(new ProfileItemViewModel(this, p, i++, p.Id == active, games.Values.Count(v => v == p.Id)));
+			Items.Add(new ProfileItemViewModel(this, p, i++, p.Id == active, _settings.ProfileGameCount(p.Id)));
 		}
 	}
 

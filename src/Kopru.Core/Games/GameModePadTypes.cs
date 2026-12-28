@@ -47,13 +47,13 @@ public sealed class PadTypeMemory
 
 	public IReadOnlyDictionary<string, VirtualPadType> Snapshot() => new Dictionary<string, VirtualPadType>(types, StringComparer.OrdinalIgnoreCase);
 
-	// Migrates or removes choices when game keys change. Existing choices on a target key are kept.
+	// Migrates choices when game keys change. Existing choices on a target key are kept.
 	public bool ApplyKeyChanges(IEnumerable<GameKeyChange> changes)
 	{
 		bool changed = false;
 		foreach (GameKeyChange change in changes)
 		{
-			if (string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
+			if (string.IsNullOrWhiteSpace(change.NewKey) || string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
 			{
 				continue;
 			}
@@ -62,22 +62,9 @@ public sealed class PadTypeMemory
 				continue;
 			}
 			changed = true;
-			if (!string.IsNullOrWhiteSpace(change.NewKey))
-			{
-				types.TryAdd(change.NewKey, pad);
-			}
+			types.TryAdd(change.NewKey, pad);
 		}
 		return changed;
-	}
-
-	public bool PruneUnknown(Func<string, bool> isKnown)
-	{
-		List<string> stale = types.Keys.Where(k => !isKnown(k)).ToList();
-		foreach (string key in stale)
-		{
-			types.Remove(key);
-		}
-		return stale.Count > 0;
 	}
 }
 

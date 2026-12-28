@@ -47,6 +47,10 @@ public sealed partial class SettingsState
 
 	public ProfileBook Profiles => _profiles;
 
+	// How many reachable game keys (catalog, trigger list, user games, or external launcher) use this profile.
+	public int ProfileGameCount(string profileId) =>
+		_profiles.GameProfiles.Count(entry => entry.Value == profileId && _service.Games.IsKnownOrExternalKey(entry.Key));
+
 	// The profiles and shortcuts groups on the Settings page.
 	public ProfilesViewModel ProfilesPanel => _profilesPanel ??= new ProfilesViewModel(this, () => new GamePanelViewModel(this, () => _service.Games.ActiveGame?.Key,
 		_service.TestTriggers, () => _service.Kind == ControllerKind.DualSenseEdge));

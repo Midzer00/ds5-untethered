@@ -169,14 +169,14 @@ public sealed class GameListUpdateTests : IDisposable
 		await vm.SupportedGames.UpdateListCommand.ExecuteAsync(null);
 		vm.Settings.SaveNow();
 
-		// Control moved cleanly to steam:870780 without leaving a duplicate orphaned entry.
+		// Control moved cleanly to steam:870780 without deleting SeenGames or marking steam:870780 native.
 		Assert.Null(vm.Settings.Profiles.ProfileForGame("Control"));
 		Assert.Equal(controlProfile.Id, vm.Settings.Profiles.ProfileForGame("steam:870780"));
 		Assert.Null(fake.Games.PadChoiceFor("Control"));
 		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, fake.Games.PadChoiceFor("steam:870780"));
 		Assert.Null(vm.Settings.StartFileFor("Control"));
 		Assert.Equal(@"D:\Games\Control\Control.exe", vm.Settings.StartFileFor("steam:870780"));
-		Assert.DoesNotContain(vm.Settings.SeenGames, s => s.Name == "Control");
+		Assert.Contains(vm.Settings.SeenGames, s => s.Name == "Control");
 		Assert.Contains(vm.Settings.SeenGames, s => s.Name == "Returnal");
 
 		ProfileItemViewModel profileItem = vm.Settings.ProfilesPanel.Items.Single(i => i.Id == controlProfile.Id);
@@ -195,6 +195,66 @@ public sealed class GameListUpdateTests : IDisposable
 		AppSettings persisted = store.Load()!;
 		Assert.DoesNotContain("Control", persisted.GameProfiles!.Keys, StringComparer.OrdinalIgnoreCase);
 		Assert.Equal(controlProfile.Id, persisted.GameProfiles["steam:870780"]);
+	}
+
+	[AvaloniaFact]
+	public async Task LiveCatalogUpdate_RemovingAndRestoringNonSteamGame_PreservesSettingsAndUpdatesCounts()
+	{
+		string withNonSteam = NewerList(0, "2098-01-01").Replace("\"games\": [",
+			"""
+			"games": [{ "name": "Non-Steam Game", "exe": ["NonSteam.exe"], "haptics": true, "adaptiveTriggers": true },
+			""");
+		var fake = new FakeControllerService(animate: false);
+		fake.Games.SetCatalog(GameCatalog.Parse(withNonSteam));
+		var store = new MemoryStore(new AppSettings { AutoUpdateGameList = false });
+		MainWindowViewModel vm = Window(fake, Updater(NewerList(0, "2099-01-01")), store);
+
+		var shared = vm.Settings.Profiles.Create("Shared", vm.Settings.CaptureValues())!;
+		vm.Settings.Profiles.AssignGame("Non-Steam Game", shared.Id);
+		vm.Settings.Profiles.AssignGame("Returnal", shared.Id);
+		fake.Games.SetPadType("Non-Steam Game", Kopru.Core.Virtual.VirtualPadType.Xbox360);
+		vm.Settings.SetStartFile("Non-Steam Game", @"D:\Games\NonSteam\NonSteam.exe");
+		vm.Settings.RememberSeenGame("Non-Steam Game", @"D:\Games\NonSteam");
+
+		var panel = new GamePanelViewModel(vm.Settings, () => fake.Games.ActiveGame?.Key)
+		{
+			Game = new GameItemViewModel(new KnownGame("Returnal", "", true, true, false, null, "Returnal"), fake.Games)
+			{
+				Profile = new GameProfilePicker(vm.Settings, "Returnal")
+			}
+		};
+		var editor = new GamePanelViewModel(vm.Settings, () => fake.Games.ActiveGame?.Key);
+		editor.EditProfile(shared.Id);
+		Assert.Equal(Text.ProfileGames(2), vm.Settings.ProfilesPanel.Items.Single(i => i.Id == shared.Id).GamesText);
+		Assert.True(panel.IsProfileShared);
+		Assert.Equal(Text.ProfileGames(2), editor.SourceText);
+
+		await vm.SupportedGames.UpdateListCommand.ExecuteAsync(null);
+		vm.Settings.SaveNow();
+
+		// Keys stay saved while absent, but unreachable keys are excluded from displayed counts.
+		Assert.Equal(shared.Id, vm.Settings.Profiles.ProfileForGame("Non-Steam Game"));
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, fake.Games.PadChoiceFor("Non-Steam Game"));
+		Assert.Equal(@"D:\Games\NonSteam\NonSteam.exe", vm.Settings.StartFileFor("Non-Steam Game"));
+		Assert.Contains(vm.Settings.SeenGames, s => s.Name == "Non-Steam Game");
+		Assert.Equal(Text.ProfileGames(1), vm.Settings.ProfilesPanel.Items.Single(i => i.Id == shared.Id).GamesText);
+		Assert.False(panel.IsProfileShared);
+		Assert.Equal(Text.ProfileGames(1), editor.SourceText);
+
+		AppSettings persisted = store.Load()!;
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, persisted.GamePadTypes!["Non-Steam Game"]);
+		Assert.Equal(shared.Id, persisted.GameProfiles!["Non-Steam Game"]);
+
+		// When the game returns in a later catalog, its settings and counts come right back.
+		string restoredJson = NewerList(0, "2100-01-01").Replace("\"games\": [",
+			"""
+			"games": [{ "name": "Non-Steam Game", "exe": ["NonSteam.exe"], "haptics": true, "adaptiveTriggers": true },
+			""");
+		fake.Games.SetCatalog(GameCatalog.Parse(restoredJson));
+		Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, fake.Games.PadChoiceFor("Non-Steam Game"));
+		Assert.Equal(Text.ProfileGames(2), vm.Settings.ProfilesPanel.Items.Single(i => i.Id == shared.Id).GamesText);
+		Assert.True(panel.IsProfileShared);
+		Assert.Equal(Text.ProfileGames(2), editor.SourceText);
 	}
 
 	[AvaloniaFact]

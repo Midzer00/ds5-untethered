@@ -193,7 +193,7 @@ public class ProfileBookTests
 	}
 
 	[Fact]
-	public void ApplyKeyChanges_Migrates_DoesNotOverwriteTarget_Prunes_AndRaisesOnce()
+	public void ApplyKeyChanges_Migrates_DoesNotOverwriteTarget_AndRaisesOnce()
 	{
 		var book = new ProfileBook();
 		string p1 = book.Create("Profile 1", Racing)!.Id;
@@ -201,7 +201,7 @@ public class ProfileBookTests
 		book.AssignGame("Control", p1);
 		book.AssignGame("OverlapOld", p1);
 		book.AssignGame("steam:999", p2);
-		book.AssignGame("GoneNonSteam", p1);
+		book.AssignGame("Untouched", p1);
 		book.AssignGame("Returnal", p2);
 
 		int changes = 0;
@@ -211,7 +211,6 @@ public class ProfileBookTests
 		[
 			new GameKeyChange("Control", "steam:870780"),
 			new GameKeyChange("OverlapOld", "steam:999"),
-			new GameKeyChange("GoneNonSteam", null),
 			new GameKeyChange("UnassignedOld", "steam:123")
 		]);
 
@@ -221,37 +220,12 @@ public class ProfileBookTests
 		Assert.Equal(p1, book.ProfileForGame("steam:870780"));
 		Assert.Null(book.ProfileForGame("OverlapOld"));
 		Assert.Equal(p2, book.ProfileForGame("steam:999"));
-		Assert.Null(book.ProfileForGame("GoneNonSteam"));
+		Assert.Equal(p1, book.ProfileForGame("Untouched"));
 		Assert.Null(book.ProfileForGame("steam:123"));
 		Assert.Equal(p2, book.ProfileForGame("Returnal"));
 
 		// A batch touching no assigned keys returns false and does not fire Changed.
 		Assert.False(book.ApplyKeyChanges([new GameKeyChange("Missing", "steam:555")]));
-		Assert.Equal(1, changes);
-	}
-
-	[Fact]
-	public void PruneUnknownGames_RemovesOnlyUnknown_AndRaisesOnce()
-	{
-		var book = new ProfileBook();
-		string p1 = book.Create("Profile 1", Racing)!.Id;
-		book.AssignGame("Control", p1);
-		book.AssignGame("Gone: Subtitle", p1);
-		book.AssignGame("steam:870780", p1);
-		book.AssignGame("Returnal", p1);
-
-		int changes = 0;
-		book.Changed += () => changes++;
-
-		bool pruned = book.PruneUnknownGames(key => key is "steam:870780" or "Returnal");
-		Assert.True(pruned);
-		Assert.Equal(1, changes);
-		Assert.Null(book.ProfileForGame("Control"));
-		Assert.Null(book.ProfileForGame("Gone: Subtitle"));
-		Assert.Equal(p1, book.ProfileForGame("steam:870780"));
-		Assert.Equal(p1, book.ProfileForGame("Returnal"));
-
-		Assert.False(book.PruneUnknownGames(_ => true));
 		Assert.Equal(1, changes);
 	}
 }

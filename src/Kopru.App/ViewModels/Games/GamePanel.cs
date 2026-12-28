@@ -83,6 +83,7 @@ public sealed partial class GamePanelViewModel : ViewModelBase
 			}
 		};
 		settings.ProfilesChanged += () => RunOnUi(RefreshProfile);
+		settings.CatalogChanged += () => RunOnUi(RefreshProfile);
 		RefreshVibrationViews(reset: true);
 	}
 
@@ -430,7 +431,7 @@ public sealed partial class GamePanelViewModel : ViewModelBase
 
 	// Every setting of segments 2 and 3 is the profile's (ProfileValues: the game's effects, rumble, sound to haptics, trigger
 	// rumble, Custom Trigger), so they are shared with every other game that uses the same profile: said when there is one.
-	public bool IsProfileShared => HasOwnProfile && _settings.Profiles.GameProfiles.Values.Count(id => id == ProfileId) > 1;
+	public bool IsProfileShared => HasOwnProfile && _settings.ProfileGameCount(ProfileId) > 1;
 
 	[RelayCommand]
 	private void Close()
@@ -445,7 +446,7 @@ public sealed partial class GamePanelViewModel : ViewModelBase
 		{
 			return string.Empty;
 		}
-		int games = _settings.Profiles.GameProfiles.Values.Count(id => id == profile.Id);
+		int games = _settings.ProfileGameCount(profile.Id);
 		return profile.IsDefault ? Text.ProfileDefaultNote() : games > 0 ? Text.ProfileGames(games) : Text.ProfileNoGames();
 	}
 

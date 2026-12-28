@@ -112,22 +112,8 @@ public sealed partial class SettingsState : ViewModelBase
 		InitPadType();
 		InitAudioDevices();
 		InitAudioHaptics();
-		if (saved != null && service.Games.Catalog.Games.Count > 0)
-		{
-			_loading = true;
-			try
-			{
-				if (ReconcileStoredGameKeys())
-				{
-					migrated = true;
-				}
-			}
-			finally
-			{
-				_loading = false;
-			}
-		}
 		service.Games.CatalogKeysChanged += changes => RunOnUi(() => OnCatalogKeysChanged(changes));
+		service.Games.CatalogChanged += () => RunOnUi(() => CatalogChanged?.Invoke());
 		if (store != null)
 		{
 			_saveTimer = new Timer(_ => Save(includeBattery: false));
@@ -143,24 +129,13 @@ public sealed partial class SettingsState : ViewModelBase
 		}
 	}
 
+	internal event Action? CatalogChanged;
+
 	private void OnCatalogKeysChanged(IReadOnlyList<GameKeyChange> changes)
 	{
 		_profiles.ApplyKeyChanges(changes);
 		ApplyStartFileKeyChanges(changes);
-		ReconcileSeenGames(_service.Games.Catalog, changes);
-	}
-
-	private bool ReconcileStoredGameKeys()
-	{
-		bool changed = _service.Games.PruneUnknownGameKeys();
-		changed |= _profiles.PruneUnknownGames(_service.Games.IsKnownOrExternalKey);
-		changed |= PruneStartFiles(_service.Games.IsKnownOrExternalKey);
-		changed |= ReconcileSeenGames(_service.Games.Catalog);
-		if (changed)
-		{
-			Kopru.Core.Diagnostics.AppLog.Write("settings: pruned orphaned game keys");
-		}
-		return changed;
+		ApplySeenGameKeyChanges(_service.Games.Catalog, changes);
 	}
 
 	// No settings were saved before.

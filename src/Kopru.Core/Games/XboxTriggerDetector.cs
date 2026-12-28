@@ -69,7 +69,7 @@ public sealed class XboxTriggerDetector
 		bool changed = false;
 		foreach (GameKeyChange change in changes)
 		{
-			if (string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
+			if (string.IsNullOrWhiteSpace(change.NewKey) || string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
 			{
 				continue;
 			}
@@ -82,20 +82,8 @@ public sealed class XboxTriggerDetector
 				continue;
 			}
 			changed = true;
-			if (!string.IsNullOrWhiteSpace(change.NewKey))
-			{
-				learned.Add(change.NewKey);
-			}
+			learned.Add(change.NewKey);
 		}
 		return changed;
-	}
-
-	public bool PruneUnknown(Func<string, bool> isKnown)
-	{
-		if (evidenceKey != null && !isKnown(evidenceKey))
-		{
-			evidenceKey = null;
-		}
-		return learned.RemoveWhere(k => !isKnown(k)) > 0;
 	}
 }

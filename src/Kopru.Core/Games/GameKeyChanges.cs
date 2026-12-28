@@ -3,10 +3,10 @@ using System.Globalization;
 
 namespace Kopru.Core.Games;
 
-// One per-game key transition when the supported games catalog changes. NewKey == null means the old key is removed.
-public sealed record GameKeyChange(string OldKey, string? NewKey);
+// One per-game key migration when the supported games catalog changes.
+public sealed record GameKeyChange(string OldKey, string NewKey);
 
-// Pure key reconciliation rules shared by live catalog updates (SetCatalog) and startup cleanup of orphaned catalog keys.
+// Pure key reconciliation rules shared by live catalog updates (SetCatalog) and reachable-key counts in the UI.
 public static class GameKeyChanges
 {
 	// External launcher keys ("steam:<appId>", "epic:<AppName>"). Never use Contains(':'): catalog names often contain ':'.
@@ -40,9 +40,9 @@ public static class GameKeyChanges
 		return false;
 	}
 
-	// Key transitions between two versions of the supported games catalog:
+	// Key migrations between two versions of the supported games catalog:
 	// - removed catalog entries migrate to a renamed catalog entry (same SteamAppId), a matching user game's new key, or
-	//   "steam:<appId>", or are pruned when no fallback key exists (unprefixed XboxTriggerGames entries stay untouched);
+	//   "steam:<appId>"; entries with no known target key are left alone so nothing is deleted;
 	// - newly added catalog entries migrate from "steam:<appId>" or a user game's bare exe key to the new catalog name.
 	public static IReadOnlyList<GameKeyChange> ComputeCatalogChanges(GameCatalog before, GameCatalog after, XboxTriggerGames triggers,
 		IReadOnlyList<UserGame> userGames)
@@ -69,7 +69,7 @@ public static class GameKeyChanges
 			{
 				target = FoundGame.KeyFor(InstalledSource.Steam, appId.ToString(CultureInfo.InvariantCulture));
 			}
-			if (emitted.Add(removed.Name))
+			if (!string.IsNullOrWhiteSpace(target) && !string.Equals(removed.Name, target, StringComparison.OrdinalIgnoreCase) && emitted.Add(removed.Name))
 			{
 				changes.Add(new GameKeyChange(removed.Name, target));
 			}

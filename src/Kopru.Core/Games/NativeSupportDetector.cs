@@ -77,7 +77,7 @@ public sealed class NativeSupportDetector
 		bool changed = false;
 		foreach (GameKeyChange change in changes)
 		{
-			if (string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
+			if (string.IsNullOrWhiteSpace(change.NewKey) || string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
 			{
 				continue;
 			}
@@ -90,25 +90,11 @@ public sealed class NativeSupportDetector
 				continue;
 			}
 			changed = true;
-			if (!string.IsNullOrWhiteSpace(change.NewKey) && (value || !learned.ContainsKey(change.NewKey)))
+			if (value || !learned.ContainsKey(change.NewKey))
 			{
 				learned[change.NewKey] = value;
 			}
 		}
 		return changed;
-	}
-
-	public bool PruneUnknown(Func<string, bool> isKnown)
-	{
-		if (evidenceKey != null && !isKnown(evidenceKey))
-		{
-			evidenceKey = null;
-		}
-		List<string> stale = learned.Keys.Where(k => !isKnown(k)).ToList();
-		foreach (string key in stale)
-		{
-			learned.Remove(key);
-		}
-		return stale.Count > 0;
 	}
 }

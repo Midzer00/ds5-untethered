@@ -380,7 +380,7 @@ public sealed class ProfileBook
 	// What should be active with this game in front (null: no known game): its profile, otherwise the default.
 	public string ResolveForGame(string? key) => ProfileForGame(key) ?? DefaultId;
 
-	// Migrates or removes per-game profile assignments when game keys change. Existing assignments on a target key are kept;
+	// Migrates per-game profile assignments when game keys change. Existing assignments on a target key are kept;
 	// Changed is raised once if anything changed.
 	public bool ApplyKeyChanges(IEnumerable<GameKeyChange> changes)
 	{
@@ -389,7 +389,7 @@ public sealed class ProfileBook
 		{
 			foreach (GameKeyChange change in changes)
 			{
-				if (string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
+				if (string.IsNullOrWhiteSpace(change.NewKey) || string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
 				{
 					continue;
 				}
@@ -398,31 +398,8 @@ public sealed class ProfileBook
 					continue;
 				}
 				changed = true;
-				if (!string.IsNullOrWhiteSpace(change.NewKey))
-				{
-					games.TryAdd(change.NewKey, id);
-				}
+				games.TryAdd(change.NewKey, id);
 			}
-		}
-		if (changed)
-		{
-			Changed?.Invoke();
-		}
-		return changed;
-	}
-
-	// Removes per-game profile assignments whose key is no longer known. Changed is raised once if anything changed.
-	public bool PruneUnknownGames(Func<string, bool> isKnown)
-	{
-		bool changed;
-		lock (gate)
-		{
-			List<string> stale = games.Keys.Where(k => !isKnown(k)).ToList();
-			foreach (string key in stale)
-			{
-				games.Remove(key);
-			}
-			changed = stale.Count > 0;
 		}
 		if (changed)
 		{
