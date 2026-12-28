@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using Kopru.Core.Audio;
 using Kopru.Core.Bluetooth;
 using Kopru.Core.Bridge;
+using Kopru.Core.Health;
 using Kopru.Core.Hid;
 using Kopru.Core.Localization;
 using Kopru.Core.Protocol;
@@ -242,6 +243,44 @@ public class BridgeHostTests
 
 		controllers.Links.Enqueue(new RemovableLink(log, "b"));
 		WaitUntil(() => log.Contains("attach 2") && host.State == BridgeState.Running);
+	}
+
+	[Fact]
+	public async Task LostController_ReconnectClearsStaleError_AndBridgeChipReturnsOk()
+	{
+		await using BridgeHost host = Host();
+		RemovableLink first = new(log, "a");
+		controllers.Links.Enqueue(first);
+		await host.StartAsync();
+		WaitUntil(() => host.State == BridgeState.Running);
+
+		first.Remove();
+		WaitUntil(() => host.Status.LastError == BridgeError.ControllerLost && host.State == BridgeState.WaitingForController);
+		BridgeStatus lost = host.Status;
+		Assert.Equal(HealthLevel.Warning,
+			HealthReport.BridgeChip(new HealthRuntime([first.Device], BridgeStarted: true, lost.State, lost.LastError, null)).Level);
+
+		RemovableLink second = new(log, "b");
+		controllers.Links.Enqueue(second);
+		WaitUntil(() => log.Contains("attach 2") && host.State == BridgeState.Running);
+
+		BridgeStatus running = host.Status;
+		Assert.Equal(BridgeError.None, running.LastError);
+		Assert.Null(running.LastErrorDetail);
+		HealthChip chip = HealthReport.BridgeChip(new HealthRuntime([second.Device], BridgeStarted: true, running.State, running.LastError, null));
+		Assert.Equal((HealthLevel.Ok, FixAction.None), (chip.Level, chip.Fix));
+	}
+
+	[Fact]
+	public async Task Running_PreservesNoCaptureError()
+	{
+		await using BridgeHost host = Host();
+		host.Record(BridgeError.NoCapture, BridgeHost.NoCaptureDetail);
+
+		host.SetState(BridgeState.Running);
+
+		Assert.Equal(BridgeError.NoCapture, host.Status.LastError);
+		Assert.Equal(BridgeHost.NoCaptureDetail, host.Status.LastErrorDetail);
 	}
 
 	[Fact]

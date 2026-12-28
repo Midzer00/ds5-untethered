@@ -643,7 +643,7 @@ public sealed partial class BridgeHost : IAsyncDisposable, IGameBridge
 		c.IdleRaised = false;
 	}
 
-	private void Record(BridgeError error, string? detail)
+	internal void Record(BridgeError error, string? detail)
 	{
 		lock (gate)
 		{
@@ -662,7 +662,7 @@ public sealed partial class BridgeHost : IAsyncDisposable, IGameBridge
 		SetState(BridgeState.Error);
 	}
 
-	private void SetState(BridgeState next)
+	internal void SetState(BridgeState next)
 	{
 		lock (gate)
 		{
@@ -675,6 +675,11 @@ public sealed partial class BridgeHost : IAsyncDisposable, IGameBridge
 			{
 				inputRate = hapticsRate = 0;
 				latency = null;
+			}
+			else if (lastError is BridgeError.ControllerLost or BridgeError.ControllerOpenFailed or BridgeError.Watchdog)
+			{
+				lastError = BridgeError.None;
+				lastErrorDetail = null;
 			}
 		}
 		Diagnostics.AppLog.Write($"state {next}{LogSlot}");
