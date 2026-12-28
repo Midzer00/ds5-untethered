@@ -47,6 +47,9 @@ public sealed class VirtualDualSense : IVirtualPad
 
 	private byte[] latestInput;
 
+	// True when PushInput updated latestInput while no interrupt IN poll was waiting; the next poll takes it at once.
+	private bool inputFresh;
+
 	public VirtualDualSense(DeviceIdentity identity, string busId = BusId)
 	{
 		this.identity = identity;
@@ -98,6 +101,11 @@ public sealed class VirtualDualSense : IVirtualPad
 			if (inputWaiting.Count > 0)
 			{
 				waiting = inputWaiting.Dequeue();
+				inputFresh = false;
+			}
+			else
+			{
+				inputFresh = true;
 			}
 		}
 		if (waiting is { } w)
@@ -117,11 +125,25 @@ public sealed class VirtualDualSense : IVirtualPad
 				requests.Control(command.Setup, result);
 				break;
 			case HidInEndpoint when command.IsIn:
+				byte[]? immediate = null;
 				lock (gate)
 				{
-					inputWaiting.Enqueue((command.Sequence, complete));
+					if (inputFresh && inputWaiting.Count == 0)
+					{
+						immediate = latestInput;
+						inputFresh = false;
+					}
+					else
+					{
+						inputWaiting.Enqueue((command.Sequence, complete));
+					}
 				}
 				requests.InPoll(HidInEndpoint);
+				if (immediate != null)
+				{
+					requests.InputDelivered();
+					complete(SubmitResult.In(immediate));
+				}
 				break;
 			case HidOutEndpoint when !command.IsIn:
 				complete(SubmitResult.Ok(command.Length));
@@ -165,6 +187,7 @@ public sealed class VirtualDualSense : IVirtualPad
 		lock (gate)
 		{
 			inputWaiting.Clear();
+			inputFresh = false;
 			alternateSettings.Clear();
 		}
 		iso.Reset();
