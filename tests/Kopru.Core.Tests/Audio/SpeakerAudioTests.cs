@@ -95,13 +95,13 @@ public class SpeakerAudioTests
 		AudioOutput.SetRoute(block, headset: false, volume: 1);
 		Assert.Equal(0xB0, block[0] & 0xB0);
 		Assert.Equal(0x80, block[1] & 0x80);
-		Assert.Equal(0x30, block[AudioOutput.AudioControl]);
+		Assert.Equal(AudioOutput.PathSpeaker | AudioOutput.NoiseCancelEnable | AudioOutput.EchoCancelEnable, block[AudioOutput.AudioControl]);
 		Assert.Equal(2, block[AudioOutput.AudioControl2]);
 		Assert.Equal(0x64, block[AudioOutput.SpeakerVolume]);
 		Assert.Equal(0, block[AudioOutput.HeadphoneVolume]);
 
 		AudioOutput.SetRoute(block, headset: true, volume: 1);
-		Assert.Equal(0, block[AudioOutput.AudioControl]);
+		Assert.Equal(AudioOutput.PathHeadphones | AudioOutput.NoiseCancelEnable, block[AudioOutput.AudioControl]);
 		Assert.Equal(0x7F, block[AudioOutput.HeadphoneVolume]);
 		Assert.Equal(0, block[AudioOutput.SpeakerVolume]);
 
@@ -324,7 +324,7 @@ public class SpeakerAudioTests
 		session.Speaker = new SpeakerAudioSender(encoder) { Volume = 1 };
 		byte[] route = link.Writes.Last();
 		Assert.Equal(0x31, route[0]);
-		Assert.Equal(0x30, route[3 + AudioOutput.AudioControl]);
+		Assert.Equal(AudioOutput.PathSpeaker | AudioOutput.NoiseCancelEnable | AudioOutput.EchoCancelEnable, route[3 + AudioOutput.AudioControl]);
 		Assert.Equal(0x64, route[3 + AudioOutput.SpeakerVolume]);
 
 		for (int i = 0; i < 64; i++)
@@ -365,7 +365,7 @@ public class SpeakerAudioTests
 		SpinWait.SpinUntil(() => session.Speaker.Headset, 3000);
 		SpinWait.SpinUntil(() => link.Writes.Last()[3 + AudioOutput.HeadphoneVolume] == 0x7F, 3000);
 		Assert.True(session.Speaker.Headset);
-		Assert.Equal(0, link.Writes.Last()[3 + AudioOutput.AudioControl]);
+		Assert.Equal(AudioOutput.PathHeadphones | AudioOutput.NoiseCancelEnable, link.Writes.Last()[3 + AudioOutput.AudioControl]);
 	}
 
 	[Fact]

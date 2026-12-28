@@ -203,10 +203,9 @@ public sealed class NativeOpusEncoder : IOpusEncoder
 // buffer level, averaged over a few reports, trims the resampling ratio by up to MaxTrim (a slow PI control, inaudible
 // for game effects) so a source that runs slightly fast or slow neither drains the buffer nor fills it up. Should the
 // buffer run dry anyway, the sound fades out over FadeSamples instead of stopping dead, and fades in again when it resumes.
-// The only gain is SpeakerGain on the built-in speaker's mono mix: (L + R) / 2 alone was measured 0.2-4 dB quieter than
-// the right channel the speaker plays over USB (most for wide stereo), and users found it clearly quieter than USB
-// (discussion #32). The resampler's kernels sum to 1 and fades only attenuate (the volume is a setting sent to the
-// controller). The gain does not raise the ceiling: on loud peaks the limiter turns the sound down instead.
+// Unity digital gain (SpeakerGainDb = 0) keeps the built-in speaker's level matched to wired USB once AudioOutput keeps
+// NoiseCancelEnable and EchoCancelEnable set in AudioControl. The resampler's kernels sum to 1 and fades only attenuate
+// (the volume is a setting sent to the controller). On loud peaks the limiter keeps the signal under -1.5 dBFS.
 //
 // Chain, in order: mono mix x SpeakerGain (speaker) -> band-limited resampler (48 -> 45 kHz, not clamped) -> look-ahead
 // peak limiter (PeakLimiter: ceiling -1.5 dBFS, linked stereo gain, 2.8 ms delay) -> buffer -> fade-in / fade-out at take
@@ -304,10 +303,10 @@ public sealed class SpeakerAudioSender : IDisposable
 
 	private readonly Action<short, short> buffer;
 
-	// Gain on the speaker's mono mix (headphones stay as sent): +3 dB, so (L + R) / 2 becomes (L + R) / sqrt 2, which
-	// keeps the level of wide stereo and lifts centred sound above what the speaker gets over USB. Diagnostic:
-	// KOPRU_SPEAKER_GAIN_DB (-12..+12) replaces it, for listening tests.
-	public const double DefaultSpeakerGainDb = 3;
+	// Gain on the speaker's mono mix (headphones stay as sent): 0 dB (unity) matches wired USB loudness once
+	// AudioOutput.SetRoute keeps NoiseCancelEnable and EchoCancelEnable set. Diagnostic: KOPRU_SPEAKER_GAIN_DB (-12..+12)
+	// replaces it, for listening tests.
+	public const double DefaultSpeakerGainDb = 0;
 
 	public static readonly double SpeakerGainDb =
 		double.TryParse(Environment.GetEnvironmentVariable("KOPRU_SPEAKER_GAIN_DB"), System.Globalization.NumberStyles.Float,

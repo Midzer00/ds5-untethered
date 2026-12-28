@@ -210,7 +210,7 @@ public class PeakLimiterTests(ITestOutputHelper output)
 		Random random = new(7);
 		double Gauss() => Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble());
 		float[] mix = Enumerable.Range(0, Rate * 2)
-			.Select(_ => (float)(Math.Clamp(Gauss() * 0.316, -1, 1) * FullScale * SpeakerAudioSender.SpeakerGain)).ToArray();
+			.Select(_ => (float)(Math.Clamp(Gauss() * 0.316, -1, 1) * FullScale * Math.Pow(10, 3.0 / 20))).ToArray();
 		(short[] limited, _, PeakLimiter limiter) = Limit(mix, mix);
 		short[] old = mix.Select(v => OldSoftClip(v)).ToArray();
 		double inDb = Db(Math.Sqrt(mix.Average(v => (double)v * v)) / FullScale);
