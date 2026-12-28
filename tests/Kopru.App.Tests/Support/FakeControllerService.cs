@@ -359,10 +359,12 @@ public sealed partial class FakeControllerService : IControllerService, ILiveInp
 		return CalibrationResult;
 	}
 
+	public TaskCompletionSource<bool>? PowerOffGate { get; set; }
+
 	public Task<bool> PowerOffAsync()
 	{
 		PowerOffs++;
-		return Task.FromResult(PowerOffSucceeds);
+		return PowerOffGate?.Task ?? Task.FromResult(PowerOffSucceeds);
 	}
 
 	public Task ExportDiagnosticsAsync(string path)

@@ -59,6 +59,7 @@ public sealed partial class OverviewViewModel : PageViewModel
 		Quick = new QuickSettingsViewModel(service, settings);
 		_service.StateChanged += (_, _) => RunOnUi(() =>
 		{
+			UpdatePowerOffState();
 			OnPropertyChanged(string.Empty);
 			UpdateHealth();
 			Live.OnStateChanged();
@@ -486,17 +487,75 @@ public sealed partial class OverviewViewModel : PageViewModel
 	}
 
 	// Turn off controller (only offered with a controller).
+	private enum PowerOffState { None, Running, Done, Failed }
+	private PowerOffState _powerOffState;
+	private string? _powerOffControllerId;
+	private bool _powerOffSawDisconnect;
+
 	public string PowerOffText => Text.TurnOffController();
 	public bool CanPowerOff => _service.IsConnected && !IsPoweringOff;
-	public bool HasPowerOffResult => !string.IsNullOrEmpty(PowerOffResult);
+	public bool HasPowerOffResult => _powerOffState != PowerOffState.None;
+	public string PowerOffResult => _powerOffState switch
+	{
+		PowerOffState.Running => Text.PowerOffRunning(),
+		PowerOffState.Done => Text.PowerOffDone(),
+		PowerOffState.Failed => Text.PowerOffFailed(),
+		_ => string.Empty
+	};
 
 	[ObservableProperty]
 	[NotifyPropertyChangedFor(nameof(CanPowerOff))]
 	private bool _isPoweringOff;
 
-	[ObservableProperty]
-	[NotifyPropertyChangedFor(nameof(HasPowerOffResult))]
-	private string _powerOffResult = string.Empty;
+	private void SetPowerOffState(PowerOffState state)
+	{
+		if (state == PowerOffState.None)
+		{
+			_powerOffControllerId = null;
+			_powerOffSawDisconnect = false;
+		}
+		if (_powerOffState == state)
+		{
+			return;
+		}
+		_powerOffState = state;
+		OnPropertyChanged(nameof(PowerOffResult));
+		OnPropertyChanged(nameof(HasPowerOffResult));
+	}
+
+	private bool IsPowerOffTargetConnected()
+	{
+		if (!_service.IsConnected)
+		{
+			return false;
+		}
+		if (_powerOffControllerId != null && _service.Controllers.Count > 0)
+		{
+			return _service.Controllers.Any(c => string.Equals(c.Id, _powerOffControllerId, StringComparison.OrdinalIgnoreCase));
+		}
+		return true;
+	}
+
+	private void UpdatePowerOffState()
+	{
+		if (_powerOffState == PowerOffState.None)
+		{
+			return;
+		}
+		bool targetConnected = IsPowerOffTargetConnected();
+		if (!targetConnected)
+		{
+			_powerOffSawDisconnect = true;
+			if (_powerOffState == PowerOffState.Failed)
+			{
+				SetPowerOffState(PowerOffState.None);
+			}
+		}
+		else if (_powerOffSawDisconnect && _powerOffState != PowerOffState.Running)
+		{
+			SetPowerOffState(PowerOffState.None);
+		}
+	}
 
 	[RelayCommand]
 	private async Task PowerOff()
@@ -506,10 +565,23 @@ public sealed partial class OverviewViewModel : PageViewModel
 			return;
 		}
 		IsPoweringOff = true;
-		PowerOffResult = Text.PowerOffRunning();
+		_powerOffControllerId = _service.SelectedController?.Id;
+		_powerOffSawDisconnect = false;
+		SetPowerOffState(PowerOffState.Running);
 		try
 		{
-			PowerOffResult = await _service.PowerOffAsync() ? Text.PowerOffDone() : Text.PowerOffFailed();
+			bool ok = await _service.PowerOffAsync();
+			bool targetConnected = IsPowerOffTargetConnected();
+			if (!targetConnected)
+			{
+				_powerOffSawDisconnect = true;
+			}
+			PowerOffState next = ok ? PowerOffState.Done : PowerOffState.Failed;
+			if (_powerOffSawDisconnect && (next == PowerOffState.Failed || targetConnected))
+			{
+				next = PowerOffState.None;
+			}
+			SetPowerOffState(next);
 		}
 		finally
 		{
