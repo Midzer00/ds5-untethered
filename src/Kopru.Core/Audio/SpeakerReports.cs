@@ -7,7 +7,8 @@ namespace Kopru.Core.Audio;
 // EXPERIMENTAL, not verified on hardware (see docs/research/bt-audio.md). Speaker / headset-jack audio over Bluetooth
 // goes in output report 0x36 (398 B), which carries the same stream-control (0x11) and haptics (0x12) sub-packets as
 // report 0x32 plus one Opus frame (48 kHz stereo, CBR, 200 B) in sub-packet 0x13 (speaker) or 0x16 (headset jack).
-// While the speaker plays, 0x36 replaces 0x32 on the same 10.67 ms clock, so haptics keep playing.
+// While the speaker is attached, 0x36 replaces 0x32 on the same 10.67 ms clock (carrying SilentOpusFrame when quiet),
+// so haptics keep playing without switching report formats.
 public static class SpeakerReports
 {
 	public const byte ReportId = 0x36;
@@ -20,6 +21,20 @@ public static class SpeakerReports
 	public const int OpusFrameBytes = 200;
 	public const int OpusHeaderOffset = BluetoothReports.HapticsSamplesOffset + BluetoothReports.HapticsFrames * 2;
 	public const int OpusOffset = OpusHeaderOffset + 2;
+
+	private static readonly Lazy<byte[]> silentOpusFrame = new(EncodeSilentOpusFrame);
+
+	// Cached 200-byte silent Opus frame (480 zero stereo samples at SpeakerAudioSender.OpusBitrate), reused on quiet
+	// 0x36 reports with zero per-tick allocation.
+	public static ReadOnlySpan<byte> SilentOpusFrame => silentOpusFrame.Value;
+
+	private static byte[] EncodeSilentOpusFrame()
+	{
+		using ConcentusOpusEncoder encoder = new(SpeakerAudioSender.OpusBitrate);
+		byte[] packet = new byte[OpusFrameBytes];
+		encoder.Encode(new short[SpeakerAudioSender.FrameSamples * 2], packet);
+		return packet;
+	}
 
 	// bufferDepth: the haptics-only (0x32) depth; the report carries BluetoothReports.SpeakerDepth of it in all five slots.
 	public static void Build(ReadOnlySpan<sbyte> left, ReadOnlySpan<sbyte> right, ReadOnlySpan<byte> opus, bool headset,

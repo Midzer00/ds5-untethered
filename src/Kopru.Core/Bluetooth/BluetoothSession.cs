@@ -246,8 +246,9 @@ public sealed class BluetoothSession : IDisposable
 	// True when LastInput came over the USB link (report 0x01), false over Bluetooth (0x31).
 	public bool LastInputOverUsb { get; private set; }
 
-	// EXPERIMENTAL Bluetooth speaker / headset audio (null = off, the default). While it has audio, the haptics stream
-	// sends report 0x36 (haptics + one Opus frame) instead of 0x32; route and volume follow the headphone jack.
+	// EXPERIMENTAL Bluetooth speaker / headset audio (null = off, the default). While attached, the Bluetooth haptics
+	// stream always sends report 0x36 (haptics + one Opus frame, or SilentOpusFrame when quiet) instead of switching
+	// between 0x32 and 0x36; route and volume follow the headphone jack.
 	public SpeakerAudioSender? Speaker
 	{
 		get => speaker;
@@ -272,6 +273,7 @@ public sealed class BluetoothSession : IDisposable
 
 	private SpeakerAudioSender? speaker;
 
+	// Bluetooth 0x36 reports that carried encoded speaker audio (quiet 0x36 filler reports are not counted).
 	public long SpeakerReports => Interlocked.Read(ref speakerReports);
 
 	private long speakerReports;
@@ -1429,10 +1431,14 @@ public sealed class BluetoothSession : IDisposable
 				}
 				else
 				{
-					if (speech)
+					if (s != null)
 					{
-						Audio.SpeakerReports.Build(left, right, opus, s!.Headset, NextSequence(), counter++, HapticsBufferDepth, report);
-						Interlocked.Increment(ref speakerReports);
+						ReadOnlySpan<byte> frame = speech ? opus : Audio.SpeakerReports.SilentOpusFrame;
+						Audio.SpeakerReports.Build(left, right, frame, s.Headset, NextSequence(), counter++, HapticsBufferDepth, report);
+						if (speech)
+						{
+							Interlocked.Increment(ref speakerReports);
+						}
 					}
 					else
 					{
@@ -1448,7 +1454,7 @@ public sealed class BluetoothSession : IDisposable
 					if (micOn)
 					{
 						MicPackets.SetStreamControl(report, true);
-						int crcAt = speech ? Audio.SpeakerReports.CrcOffset : BluetoothReports.HapticsSize - 4;
+						int crcAt = s != null ? Audio.SpeakerReports.CrcOffset : BluetoothReports.HapticsSize - 4;
 						System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(report.AsSpan(crcAt),
 							Crc.Compute(Crc.OutputSeed, report.AsSpan(0, crcAt)));
 					}

@@ -183,15 +183,17 @@ public partial class BridgeTests
 		using BluetoothSession session = new(link);
 		using VirtualDualSense pad = Pad();
 		using ControllerBridge bridge = new(session, pad) { GameHapticsLevel = 1.0 };
-		session.Speaker = new SpeakerAudioSender(new FakeOpusEncoder());
+		FakeOpusEncoder encoder = new();
+		session.Speaker = new SpeakerAudioSender(encoder);
 
 		SendAudio(pad, HapticsConverterTests.Audio(480, ch1: HapticsConverterTests.Tone(440, 0.5), ch3: HapticsConverterTests.Tone(100, 0.5)));
 
 		Assert.False(bridge.SpeakerEnabled);
 		Assert.Equal(0, bridge.SpeakerBytes);
 		Assert.Equal(0, session.Speaker!.Buffered);
-		WaitUntil(() => link.Writes.Any(w => w[0] == 0x32 && w.AsSpan(13, 64).ToArray().Any(s => s != 0)));
-		Assert.DoesNotContain(link.Writes, w => w[0] == SpeakerReports.ReportId);
+		WaitUntil(() => link.Writes.Any(w => w[0] == SpeakerReports.ReportId && w.AsSpan(13, 64).ToArray().Any(s => s != 0)));
+		Assert.Equal(0, session.SpeakerReports);
+		Assert.Empty(encoder.Snapshot());
 	}
 
 	[Fact]
@@ -212,8 +214,8 @@ public partial class BridgeTests
 		SendAudio(pad, audio);
 
 		Assert.Equal(audio.Length, bridge.SpeakerBytes);
-		// Haptics ride in the speaker reports.
-		WaitUntil(() => link.Writes.Any(w => w[0] == SpeakerReports.ReportId && w.AsSpan(13, 64).ToArray().Any(s => s != 0)));
+		// Haptics ride in the speaker reports; wait until at least one encoded speaker frame has also gone out.
+		WaitUntil(() => session.SpeakerReports > 0 && link.Writes.Any(w => w[0] == SpeakerReports.ReportId && w.AsSpan(13, 64).ToArray().Any(s => s != 0)));
 		Assert.Contains(encoder.Snapshot().SelectMany(f => f), s => Math.Abs((int)s) > 1000); // the 440 Hz tone, not the haptics
 	}
 
@@ -291,7 +293,7 @@ public partial class BridgeTests
 	}
 
 	[Fact]
-	public void Speaker_SilenceLongerThanTheTail_StopsSpeakerAudio_AndTheStreamFallsBackToHaptics()
+	public void Speaker_SilenceLongerThanTheTail_StopsSpeakerAudio_AndKeepsSilent0x36Reports()
 	{
 		FakeLink link = new();
 		using BluetoothSession session = new(link);
@@ -309,20 +311,23 @@ public partial class BridgeTests
 		}
 
 		Assert.Equal((1 + tailChunks) * 480 * 8, bridge.SpeakerBytes);
-		WaitUntil(() => link.Writes.Any(w => w[0] == SpeakerReports.ReportId));
+		WaitUntil(() => session.SpeakerReports > 0);
 		WaitUntil(() => session.Speaker!.Buffered == 0);
-		// The last frame leaves the buffer before its report is written: wait until the stream (one thread, in order) has
-		// written a haptics report after the last speaker report, so no speaker report is still on its way.
+		byte[] silentOpus = SpeakerReports.SilentOpusFrame.ToArray();
+		// Wait until the stream (one thread, in order) emits a quiet 0x36 filler report after the encoded speaker frames.
 		WaitUntil(() =>
 		{
 			byte[][] writes = link.Writes.ToArray();
-			int lastSpeaker = Array.FindLastIndex(writes, w => w[0] == SpeakerReports.ReportId);
-			return Array.FindIndex(writes, lastSpeaker + 1, w => w[0] == BluetoothReports.HapticsId) >= 0;
+			int lastEncoded = Array.FindLastIndex(writes, w => w[0] == SpeakerReports.ReportId && w[SpeakerReports.OpusOffset] == 0xAB);
+			return lastEncoded >= 0 && Array.FindIndex(writes, lastEncoded + 1,
+				w => w[0] == SpeakerReports.ReportId && w.AsSpan(SpeakerReports.OpusOffset, SpeakerReports.OpusFrameBytes).SequenceEqual(silentOpus)) >= 0;
 		});
-		long before = link.Writes.Count;
+		long speakerReportsBefore = session.SpeakerReports;
+		int writesBefore = link.Writes.Count;
 		SendAudio(pad, silence);
-		WaitUntil(() => link.Writes.Skip((int)before).Any(w => w[0] == BluetoothReports.HapticsId));
-		Assert.DoesNotContain(link.Writes.Skip((int)before), w => w[0] == SpeakerReports.ReportId);
+		WaitUntil(() => link.Writes.Skip(writesBefore).Any(w => w[0] == SpeakerReports.ReportId));
+		Assert.Equal(speakerReportsBefore, session.SpeakerReports);
+		Assert.DoesNotContain(link.Writes, w => w[0] == BluetoothReports.HapticsId);
 
 		// Sound again: straight back to the speaker.
 		SendAudio(pad, HapticsConverterTests.Audio(480, ch2: HapticsConverterTests.Tone(440, 0.5)));
