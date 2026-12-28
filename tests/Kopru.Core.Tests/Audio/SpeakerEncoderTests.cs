@@ -191,7 +191,8 @@ public partial class BridgeTests
 		Assert.False(bridge.SpeakerEnabled);
 		Assert.Equal(0, bridge.SpeakerBytes);
 		Assert.Equal(0, session.Speaker!.Buffered);
-		WaitUntil(() => link.Writes.Any(w => w[0] == SpeakerReports.ReportId && w.AsSpan(13, 64).ToArray().Any(s => s != 0)));
+		WaitUntil(() => link.Writes.Any(w => w[0] == BluetoothReports.HapticsId && w.AsSpan(13, 64).ToArray().Any(s => s != 0)));
+		Assert.DoesNotContain(link.Writes, w => w[0] == SpeakerReports.ReportId);
 		Assert.Equal(0, session.SpeakerReports);
 		Assert.Empty(encoder.Snapshot());
 	}
@@ -327,7 +328,7 @@ public partial class BridgeTests
 		SendAudio(pad, silence);
 		WaitUntil(() => link.Writes.Skip(writesBefore).Any(w => w[0] == SpeakerReports.ReportId));
 		Assert.Equal(speakerReportsBefore, session.SpeakerReports);
-		Assert.DoesNotContain(link.Writes, w => w[0] == BluetoothReports.HapticsId);
+		Assert.DoesNotContain(link.Writes.SkipWhile(w => w[0] != SpeakerReports.ReportId), w => w[0] == BluetoothReports.HapticsId);
 
 		// Sound again: straight back to the speaker.
 		SendAudio(pad, HapticsConverterTests.Audio(480, ch2: HapticsConverterTests.Tone(440, 0.5)));

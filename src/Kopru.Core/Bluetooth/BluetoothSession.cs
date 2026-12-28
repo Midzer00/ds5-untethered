@@ -246,9 +246,9 @@ public sealed class BluetoothSession : IDisposable
 	// True when LastInput came over the USB link (report 0x01), false over Bluetooth (0x31).
 	public bool LastInputOverUsb { get; private set; }
 
-	// EXPERIMENTAL Bluetooth speaker / headset audio (null = off, the default). While attached, the Bluetooth haptics
-	// stream always sends report 0x36 (haptics + one Opus frame, or SilentOpusFrame when quiet) instead of switching
-	// between 0x32 and 0x36; route and volume follow the headphone jack.
+	// EXPERIMENTAL Bluetooth speaker / headset audio (null = off, the default). Each Bluetooth haptics stream stays on
+	// report 0x32 until Speaker yields an encoded Opus frame, then latches to 0x36 (carrying SilentOpusFrame when quiet)
+	// for the rest of that stream so it never switches back down mid-stream; route and volume follow the headphone jack.
 	public SpeakerAudioSender? Speaker
 	{
 		get => speaker;
@@ -271,7 +271,7 @@ public sealed class BluetoothSession : IDisposable
 		}
 	}
 
-	private SpeakerAudioSender? speaker;
+	private volatile SpeakerAudioSender? speaker;
 
 	// Bluetooth 0x36 reports that carried encoded speaker audio (quiet 0x36 filler reports are not counted).
 	public long SpeakerReports => Interlocked.Read(ref speakerReports);
@@ -1293,6 +1293,7 @@ public sealed class BluetoothSession : IDisposable
 		byte counter = 0;
 		int sinkWrites = 0;
 		bool firstToUsb = false;
+		SpeakerAudioSender? latchedSpeaker = null;
 		long stream = ++totals.Streams;
 		Interlocked.Increment(ref hapticsStreams);
 		HapticsTrace? trace = HapticsTrace.Create();
@@ -1356,6 +1357,7 @@ public sealed class BluetoothSession : IDisposable
 				bool wrote = false;
 				if (sink != null)
 				{
+					latchedSpeaker = null;
 					try
 					{
 						sink.WriteHaptics(left, right);
@@ -1421,6 +1423,7 @@ public sealed class BluetoothSession : IDisposable
 				}
 				else if (usbOnly)
 				{
+					latchedSpeaker = null;
 					// No wired audio sink and no Bluetooth: nothing carries haptics (the host asks for the sink again).
 					// The tick still counts, so the watchdog does not take a running stream for a stalled one.
 					if (sendingOff)
@@ -1431,10 +1434,20 @@ public sealed class BluetoothSession : IDisposable
 				}
 				else
 				{
-					if (s != null)
+					if (speech)
+					{
+						latchedSpeaker = s;
+					}
+					else if (latchedSpeaker != s)
+					{
+						latchedSpeaker = null;
+					}
+					int crcAt;
+					if (latchedSpeaker is { } activeSpeaker)
 					{
 						ReadOnlySpan<byte> frame = speech ? opus : Audio.SpeakerReports.SilentOpusFrame;
-						Audio.SpeakerReports.Build(left, right, frame, s.Headset, NextSequence(), counter++, HapticsBufferDepth, report);
+						Audio.SpeakerReports.Build(left, right, frame, activeSpeaker.Headset, NextSequence(), counter++, HapticsBufferDepth, report);
+						crcAt = Audio.SpeakerReports.CrcOffset;
 						if (speech)
 						{
 							Interlocked.Increment(ref speakerReports);
@@ -1444,6 +1457,7 @@ public sealed class BluetoothSession : IDisposable
 					{
 						report.AsSpan(BluetoothReports.HapticsSize).Clear();
 						BluetoothReports.BuildHaptics(left, right, NextSequence(), counter++, HapticsBufferDepth, report);
+						crcAt = BluetoothReports.HapticsSize - 4;
 					}
 					if (sendingOff)
 					{
@@ -1454,7 +1468,6 @@ public sealed class BluetoothSession : IDisposable
 					if (micOn)
 					{
 						MicPackets.SetStreamControl(report, true);
-						int crcAt = s != null ? Audio.SpeakerReports.CrcOffset : BluetoothReports.HapticsSize - 4;
 						System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(report.AsSpan(crcAt),
 							Crc.Compute(Crc.OutputSeed, report.AsSpan(0, crcAt)));
 					}
