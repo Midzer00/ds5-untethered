@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading.Channels;
 
 namespace Kopru.Core.UsbIp;
 
@@ -124,8 +125,12 @@ public sealed class UsbIpServer : IAsyncDisposable
 		using TcpClient owned = client;
 		client.NoDelay = true;
 		NetworkStream stream = client.GetStream();
-		SemaphoreSlim writeGate = new(1, 1);
 		bool imported = false;
+		Channel<byte[]>? replies = null;
+		Channel<PendingUrb>? outQueue = null;
+		Task? writeLoop = null;
+		Task? outLoop = null;
+		using CancellationTokenSource connStop = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
 		try
 		{
 			byte[] header = await UsbIpWire.ReadExactlyAsync(stream, 8, stop.Token);
@@ -151,26 +156,58 @@ public sealed class UsbIpServer : IAsyncDisposable
 			imported = true;
 			Imported?.Invoke();
 
-			ConcurrentDictionary<uint, SubmitCommand> pending = new();
+			ConcurrentDictionary<uint, PendingUrb> pending = new();
+			replies = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true });
+			outQueue = Channel.CreateUnbounded<PendingUrb>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+			ChannelWriter<byte[]> replyWriter = replies.Writer;
+			writeLoop = WriteLoopAsync(stream, replies.Reader, connStop.Token);
+			outLoop = OutLoopAsync(outQueue.Reader, pending, replyWriter, connStop.Token);
+
 			while (!stop.IsCancellationRequested)
 			{
 				object command = await UsbIpWire.ReadCommandAsync(stream, stop.Token);
 				if (command is SubmitCommand submit)
 				{
-					pending[submit.Sequence] = submit;
 					Watch(submit);
-					device.Submit(submit, result =>
+					if (IsAsyncInterruptOut(submit))
 					{
-						if (pending.TryRemove(submit.Sequence, out _))
+						// Dispatch interrupt OUT off the TCP read loop so blocking HID writes to Bluetooth never stall
+						// incoming HID IN polls or isochronous audio URBs.
+						PendingUrb entry = new(submit, PendingUrb.Queued);
+						pending[submit.Sequence] = entry;
+						outQueue.Writer.TryWrite(entry);
+					}
+					else
+					{
+						PendingUrb entry = new(submit, PendingUrb.Dispatched);
+						pending[submit.Sequence] = entry;
+						device.Submit(submit, result =>
 						{
-							_ = SendAsync(stream, writeGate, UsbIpWire.RetSubmit(submit, result));
-						}
-					});
+							if (entry.TryComplete())
+							{
+								pending.TryRemove(submit.Sequence, out _);
+								replyWriter.TryWrite(UsbIpWire.RetSubmit(submit, result));
+							}
+						});
+					}
 				}
 				else if (command is UnlinkCommand unlink)
 				{
-					bool cancelled = pending.TryRemove(unlink.TargetSequence, out _) && device.Unlink(unlink.TargetSequence);
-					await SendAsync(stream, writeGate, UsbIpWire.RetUnlink(unlink, cancelled ? UsbIpCodes.ConnectionReset : 0));
+					bool cancelled = false;
+					if (pending.TryGetValue(unlink.TargetSequence, out PendingUrb? entry))
+					{
+						if (entry.TryCancelQueued())
+						{
+							pending.TryRemove(unlink.TargetSequence, out _);
+							cancelled = true;
+						}
+						else if (device.Unlink(unlink.TargetSequence) && entry.TryCancelDispatched())
+						{
+							pending.TryRemove(unlink.TargetSequence, out _);
+							cancelled = true;
+						}
+					}
+					replyWriter.TryWrite(UsbIpWire.RetUnlink(unlink, cancelled ? UsbIpCodes.ConnectionReset : 0));
 				}
 			}
 		}
@@ -180,6 +217,17 @@ public sealed class UsbIpServer : IAsyncDisposable
 		}
 		finally
 		{
+			connStop.Cancel();
+			outQueue?.Writer.TryComplete();
+			replies?.Writer.TryComplete();
+			if (outLoop != null)
+			{
+				try { await outLoop; } catch (Exception) { }
+			}
+			if (writeLoop != null)
+			{
+				try { await writeLoop; } catch (Exception) { }
+			}
 			if (imported)
 			{
 				device.Released();
@@ -188,20 +236,74 @@ public sealed class UsbIpServer : IAsyncDisposable
 		}
 	}
 
-	private static async Task SendAsync(NetworkStream stream, SemaphoreSlim gate, byte[] message)
+	private static bool IsAsyncInterruptOut(SubmitCommand submit) => !submit.IsIn && !submit.IsIsochronous && submit.Endpoint != 0;
+
+	private sealed class PendingUrb(SubmitCommand command, int initialState)
 	{
-		await gate.WaitAsync();
+		public const int Queued = 0;
+		public const int Dispatched = 1;
+		public const int Completed = 2;
+		public const int Cancelled = 3;
+
+		private int state = initialState;
+
+		public SubmitCommand Command => command;
+
+		public bool TryDispatch() => Interlocked.CompareExchange(ref state, Dispatched, Queued) == Queued;
+
+		public bool TryCancelQueued() => Interlocked.CompareExchange(ref state, Cancelled, Queued) == Queued;
+
+		public bool TryCancelDispatched() => Interlocked.CompareExchange(ref state, Cancelled, Dispatched) == Dispatched;
+
+		public bool TryComplete() => Interlocked.CompareExchange(ref state, Completed, Dispatched) == Dispatched;
+	}
+
+	private async Task OutLoopAsync(ChannelReader<PendingUrb> reader, ConcurrentDictionary<uint, PendingUrb> pending,
+		ChannelWriter<byte[]> replyWriter, CancellationToken cancel)
+	{
 		try
 		{
-			await stream.WriteAsync(message);
+			while (await reader.WaitToReadAsync(cancel))
+			{
+				while (reader.TryRead(out PendingUrb? entry))
+				{
+					if (!entry.TryDispatch())
+					{
+						continue;
+					}
+					SubmitCommand submit = entry.Command;
+					device.Submit(submit, result =>
+					{
+						if (entry.TryComplete())
+						{
+							pending.TryRemove(submit.Sequence, out _);
+							replyWriter.TryWrite(UsbIpWire.RetSubmit(submit, result));
+						}
+					});
+				}
+			}
+		}
+		catch (Exception)
+		{
+			// The connection is ending.
+		}
+	}
+
+	private static async Task WriteLoopAsync(NetworkStream stream, ChannelReader<byte[]> reader, CancellationToken cancel)
+	{
+		try
+		{
+			while (await reader.WaitToReadAsync(cancel))
+			{
+				while (reader.TryRead(out byte[]? message))
+				{
+					await stream.WriteAsync(message, cancel);
+				}
+			}
 		}
 		catch (Exception)
 		{
 			// The read loop notices the closed connection.
-		}
-		finally
-		{
-			gate.Release();
 		}
 	}
 }
