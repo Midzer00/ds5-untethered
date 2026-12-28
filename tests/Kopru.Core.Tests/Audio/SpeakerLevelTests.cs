@@ -59,19 +59,24 @@ public class SpeakerLevelTests(ITestOutputHelper output)
 		};
 	}
 
-	// Before the speaker gain, (L + R) / 2 came out 0.2 dB (centred) to 4 dB (uncorrelated) under the USB level; with it
-	// no kind of sound is more than ~1 dB under it, except the dense master that already peaks at full scale all the time
-	// (white noise, a peak every few samples): the +3 dB pushes it ~4.5 dB over the -1.5 dBFS ceiling, and the limiter
-	// (issue #37) turns it down to the ceiling cleanly, -2.0 dB vs USB, where the tanh soft-clip it replaced kept +1.6 dB
-	// only by flattening every peak (the distortion heard as crackle). USB itself plays up to 0 dBFS, 1.5 dB over our
-	// ceiling. None goes past the ceiling (was the soft-clip's ~-1.4 dBFS; both under the -1.3 bound).
+	// With DefaultSpeakerGainDb = 0 (unity pass-through after AudioOutput keeps NoiseCancelEnable and EchoCancelEnable set),
+	// centred sound matches the USB right channel (~-0.1 dB, peak -6.0 dBFS), while (L + R) / 2 naturally measures lower for
+	// wide (-1.8 dB) and uncorrelated stereo (-4.0 dB, including the 20 kHz resampler roll-off on white noise). The dense
+	// full-scale master is held at the -1.5 dBFS limiter ceiling (-2.1 dB vs USB).
 	[Theory]
 	[MemberData(nameof(Sounds))]
-	public void Speaker_IsAboutAsLoudAsOverUsb_AndStaysUnderTheCeiling(string sound)
+	public void Speaker_MatchesUnityForCentredSound_AndStaysUnderTheCeiling(string sound)
 	{
 		(double vsUsb, double peak) = Measure(Signal(sound));
 		output.WriteLine($"{sound}: {vsUsb:+0.0;-0.0} dB vs the USB right channel, peak {peak:F1} dBFS");
-		Assert.InRange(vsUsb, sound == "centred loud mix" ? -2.5 : -1.5, 3.5);
+		(double low, double high) = sound switch
+		{
+			"centred tone" => (-0.5, 0.5),
+			"centred loud mix" => (-2.6, -1.5),
+			"wide mix" => (-2.5, -1.0),
+			_ => (-4.5, -3.5),
+		};
+		Assert.InRange(vsUsb, low, high);
 		Assert.True(peak <= -1.3, $"peak {peak:F2} dBFS");
 	}
 }

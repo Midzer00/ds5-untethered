@@ -341,7 +341,7 @@ public partial class BridgeTests
 		SendOutput(pad, b => OutputBlock.SetLightbar(b, 1, 2, 3));
 
 		byte[] sent = Block(link.Writes.Last(w => w[0] == 0x31));
-		Assert.Equal(AudioOutput.PathSpeaker, sent[AudioOutput.AudioControl] & AudioOutput.PathMask);
+		Assert.Equal(AudioOutput.PathSpeaker | AudioOutput.NoiseCancelEnable | AudioOutput.EchoCancelEnable, sent[AudioOutput.AudioControl]);
 		Assert.Equal(AudioOutput.MaxSpeakerVolume, sent[AudioOutput.SpeakerVolume]);
 		Assert.NotEqual(0, sent[OutputBlock.Flag0] & AudioOutput.AudioControlEnable);
 	}

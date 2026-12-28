@@ -68,6 +68,8 @@ public static class AudioOutput
 	public const byte PathMask = 0x30;
 	public const byte PathHeadphones = 0x00; // L+R to the jack, speaker muted
 	public const byte PathSpeaker = 0x30;    // right channel to the speaker
+	public const byte EchoCancelEnable = 0x04;
+	public const byte NoiseCancelEnable = 0x08;
 	public const byte PreampMask = 0x07;
 
 	public const byte MaxHeadphoneVolume = 0x7F;
@@ -82,13 +84,15 @@ public static class AudioOutput
 		byte.TryParse(Environment.GetEnvironmentVariable("KOPRU_SPEAKER_PREAMP"), System.Globalization.NumberStyles.Integer,
 			System.Globalization.CultureInfo.InvariantCulture, out byte p) && p <= PreampMask ? p : DefaultPreamp;
 
-	// volume: 0..1 of the usable range for the chosen output; 0 mutes.
+	// volume: 0..1 of the usable range for the chosen output; 0 mutes. Keeps NoiseCancelEnable (and EchoCancelEnable on
+	// the built-in speaker) set so zeroed game output reports do not drop the controller's speaker loudness.
 	public static void SetRoute(Span<byte> block, bool headset, double volume, byte preamp = DefaultPreamp)
 	{
 		volume = Math.Clamp(volume, 0, 1);
 		block[OutputBlock.Flag0] |= AudioControlEnable | SpeakerVolumeEnable | HeadphoneVolumeEnable;
 		block[OutputBlock.Flag1] |= AudioControl2Enable;
-		block[AudioControl] = (byte)((block[AudioControl] & ~PathMask) | (headset ? PathHeadphones : PathSpeaker));
+		byte control = headset ? (byte)(PathHeadphones | NoiseCancelEnable) : (byte)(PathSpeaker | NoiseCancelEnable | EchoCancelEnable);
+		block[AudioControl] = (byte)((block[AudioControl] & ~(PathMask | NoiseCancelEnable | EchoCancelEnable)) | control);
 		block[AudioControl2] = (byte)((block[AudioControl2] & ~PreampMask) | (preamp & PreampMask));
 		block[HeadphoneVolume] = headset ? (byte)Math.Round(volume * MaxHeadphoneVolume) : (byte)0;
 		block[SpeakerVolume] = headset || volume == 0 ? (byte)0
