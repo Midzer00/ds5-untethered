@@ -34,6 +34,18 @@ public sealed class BluetoothSession : IDisposable
 	// stops on silence (stopping and starting again on every effect after a quiet moment would risk added latency).
 	public const int SilentReportsBeforeStop = 94;
 
+	// 5 minutes at 93.75 reports/s (300 s * 3000 / 32) of continuous speaker silence before a latched 0x36 stream can
+	// step back down to 0x32 (so sparse speaker sounds do not hold +50 ms haptics latency for an entire session).
+	public const int SpeakerLatchIdleReports = 28_125;
+
+	// ~128 ms of continuous silent haptics before stepping down from 0x36 to 0x32, exceeding the 0x50 (~80 ms) firmware
+	// haptics buffer so the downgrade cannot clip an active vibration.
+	public const int SpeakerUnlatchQuietHapticsReports = 12;
+
+	internal int SpeakerLatchIdleThreshold { get; set; } = SpeakerLatchIdleReports;
+
+	internal int SpeakerUnlatchQuietHapticsThreshold { get; set; } = SpeakerUnlatchQuietHapticsReports;
+
 	// A game audio packet within this time counts as the game still feeding the stream (its packets come about every
 	// 10 ms, sometimes held back by 20-30 ms).
 	public static readonly TimeSpan FeedWindow = TimeSpan.FromMilliseconds(100);
@@ -247,8 +259,9 @@ public sealed class BluetoothSession : IDisposable
 	public bool LastInputOverUsb { get; private set; }
 
 	// EXPERIMENTAL Bluetooth speaker / headset audio (null = off, the default). Each Bluetooth haptics stream stays on
-	// report 0x32 until Speaker yields an encoded Opus frame, then latches to 0x36 (carrying SilentOpusFrame when quiet)
-	// for the rest of that stream so it never switches back down mid-stream; route and volume follow the headphone jack.
+	// report 0x32 until Speaker yields an encoded Opus frame, then latches to 0x36 (carrying SilentOpusFrame when quiet).
+	// After 5 minutes of continuous speaker silence (SpeakerLatchIdleReports) inside a quiet haptics gap
+	// (SpeakerUnlatchQuietHapticsReports), the stream steps back down to 0x32; route and volume follow the headphone jack.
 	public SpeakerAudioSender? Speaker
 	{
 		get => speaker;
@@ -1294,6 +1307,8 @@ public sealed class BluetoothSession : IDisposable
 		int sinkWrites = 0;
 		bool firstToUsb = false;
 		SpeakerAudioSender? latchedSpeaker = null;
+		int quietSpeakerReports = 0;
+		int quietHapticsReports = 0;
 		long stream = ++totals.Streams;
 		Interlocked.Increment(ref hapticsStreams);
 		HapticsTrace? trace = HapticsTrace.Create();
@@ -1320,8 +1335,8 @@ public sealed class BluetoothSession : IDisposable
 				// While the game's audio feeds the stream, the mixer holds a cushion against its bursts (HapticsMixer.FadeFrames).
 				bool gameFed = Fed;
 				int buffered = Haptics.Buffered;
-				bool sound = Haptics.Take(left, right, gameFed);
-				if (sound)
+				bool hapticsSound = Haptics.Take(left, right, gameFed);
+				if (hapticsSound)
 				{
 					HurryClassicRelease();
 				}
@@ -1329,7 +1344,7 @@ public sealed class BluetoothSession : IDisposable
 				SpeakerAudioSender? s = speaker;
 				// While the wired endpoint plays the speaker, no Opus frame is taken from its Bluetooth sender.
 				bool speech = sink == null && s != null && s.TakeFrame(opus);
-				sound |= speech;
+				bool sound = hapticsSound || speech;
 				if (sink != null)
 				{
 					sound |= sink.HasSpeakerAudio;
@@ -1358,6 +1373,8 @@ public sealed class BluetoothSession : IDisposable
 				if (sink != null)
 				{
 					latchedSpeaker = null;
+					quietSpeakerReports = 0;
+					quietHapticsReports = 0;
 					try
 					{
 						sink.WriteHaptics(left, right);
@@ -1424,6 +1441,8 @@ public sealed class BluetoothSession : IDisposable
 				else if (usbOnly)
 				{
 					latchedSpeaker = null;
+					quietSpeakerReports = 0;
+					quietHapticsReports = 0;
 					// No wired audio sink and no Bluetooth: nothing carries haptics (the host asks for the sink again).
 					// The tick still counts, so the watchdog does not take a running stream for a stalled one.
 					if (sendingOff)
@@ -1434,13 +1453,37 @@ public sealed class BluetoothSession : IDisposable
 				}
 				else
 				{
+					if (hapticsSound)
+					{
+						quietHapticsReports = 0;
+					}
+					else if (quietHapticsReports < SpeakerUnlatchQuietHapticsThreshold)
+					{
+						quietHapticsReports++;
+					}
+
 					if (speech)
 					{
 						latchedSpeaker = s;
+						quietSpeakerReports = 0;
 					}
 					else if (latchedSpeaker != s)
 					{
 						latchedSpeaker = null;
+						quietSpeakerReports = 0;
+					}
+					else if (latchedSpeaker != null)
+					{
+						if (quietSpeakerReports < SpeakerLatchIdleThreshold)
+						{
+							quietSpeakerReports++;
+						}
+						if (quietSpeakerReports >= SpeakerLatchIdleThreshold
+							&& quietHapticsReports >= SpeakerUnlatchQuietHapticsThreshold)
+						{
+							latchedSpeaker = null;
+							quietSpeakerReports = 0;
+						}
 					}
 					int crcAt;
 					if (latchedSpeaker is { } activeSpeaker)

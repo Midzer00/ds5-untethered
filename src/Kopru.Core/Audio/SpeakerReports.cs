@@ -8,7 +8,8 @@ namespace Kopru.Core.Audio;
 // goes in output report 0x36 (398 B), which carries the same stream-control (0x11) and haptics (0x12) sub-packets as
 // report 0x32 plus one Opus frame (48 kHz stereo, CBR, 200 B) in sub-packet 0x13 (speaker) or 0x16 (headset jack).
 // Once a Bluetooth haptics stream takes its first encoded speaker frame, it latches to 0x36 on the same 10.67 ms clock
-// (carrying SilentOpusFrame when quiet) for the rest of that stream, so haptics keep playing without switching back down.
+// (carrying SilentOpusFrame when quiet). After 5 minutes of continuous speaker silence inside a quiet haptics gap
+// (BluetoothSession.SpeakerLatchIdleReports / SpeakerUnlatchQuietHapticsReports), it steps back down to 0x32.
 public static class SpeakerReports
 {
 	public const byte ReportId = 0x36;
