@@ -191,4 +191,41 @@ public class ProfileBookTests
 		// An unknown active id falls back to the default.
 		Assert.Equal(ProfileBook.DefaultId, ProfileBook.Load([def, a], "zzz", null, Racing).ActiveId);
 	}
+
+	[Fact]
+	public void ApplyKeyChanges_Migrates_DoesNotOverwriteTarget_AndRaisesOnce()
+	{
+		var book = new ProfileBook();
+		string p1 = book.Create("Profile 1", Racing)!.Id;
+		string p2 = book.Create("Profile 2", Racing)!.Id;
+		book.AssignGame("Control", p1);
+		book.AssignGame("OverlapOld", p1);
+		book.AssignGame("steam:999", p2);
+		book.AssignGame("Untouched", p1);
+		book.AssignGame("Returnal", p2);
+
+		int changes = 0;
+		book.Changed += () => changes++;
+
+		bool updated = book.ApplyKeyChanges(
+		[
+			new GameKeyChange("Control", "steam:870780"),
+			new GameKeyChange("OverlapOld", "steam:999"),
+			new GameKeyChange("UnassignedOld", "steam:123")
+		]);
+
+		Assert.True(updated);
+		Assert.Equal(1, changes);
+		Assert.Null(book.ProfileForGame("Control"));
+		Assert.Equal(p1, book.ProfileForGame("steam:870780"));
+		Assert.Null(book.ProfileForGame("OverlapOld"));
+		Assert.Equal(p2, book.ProfileForGame("steam:999"));
+		Assert.Equal(p1, book.ProfileForGame("Untouched"));
+		Assert.Null(book.ProfileForGame("steam:123"));
+		Assert.Equal(p2, book.ProfileForGame("Returnal"));
+
+		// A batch touching no assigned keys returns false and does not fire Changed.
+		Assert.False(book.ApplyKeyChanges([new GameKeyChange("Missing", "steam:555")]));
+		Assert.Equal(1, changes);
+	}
 }

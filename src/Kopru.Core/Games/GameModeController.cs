@@ -76,12 +76,26 @@ public sealed partial class GameModeController
 		}
 	}
 
-	// Swaps in an updated supported games list: the watcher matches with it from now on. Raises CatalogChanged.
+	// Swaps in an updated supported games list: migrates stored per-game keys that have a known target, updates the watcher,
+	// and raises CatalogKeysChanged before CatalogChanged so listeners reconcile their stores before UI rebuilds.
 	public void SetCatalog(GameCatalog updated)
 	{
+		IReadOnlyList<GameKeyChange> changes;
+		bool memoryChanged = false;
 		lock (gate)
 		{
+			GameCatalog previous = catalog;
 			catalog = updated;
+			changes = GameKeyChanges.ComputeCatalogChanges(previous, updated, triggerGames, userGames);
+			if (changes.Count > 0)
+			{
+				memoryChanged |= padTypes.ApplyKeyChanges(changes);
+				// Removing a game from the catalog means it does not support DualSense natively: migrate only to a catalog key
+				// and leave the old entry untouched otherwise.
+				IEnumerable<GameKeyChange> nativeChanges = changes.Where(c => updated.FindByKey(c.NewKey) != null);
+				memoryChanged |= native.ApplyKeyChanges(nativeChanges);
+				memoryChanged |= xboxTriggers.ApplyKeyChanges(changes);
+			}
 			if (active != null)
 			{
 				active = active with { Match = updated.Find(active.Exe) ?? active.Match };
@@ -91,12 +105,32 @@ public sealed partial class GameModeController
 		{
 			gameWatcher.Catalog = updated;
 		}
+		if (changes.Count > 0)
+		{
+			CatalogKeysChanged?.Invoke(changes);
+		}
 		CatalogChanged?.Invoke();
+		if (memoryChanged)
+		{
+			MemoryChanged?.Invoke();
+		}
 		Apply();
 	}
 
+	// Raised before CatalogChanged when SetCatalog migrates catalog keys.
+	public event Action<IReadOnlyList<GameKeyChange>>? CatalogKeysChanged;
+
 	// The supported games list was replaced (SetCatalog).
 	public event Action? CatalogChanged;
+
+	// Whether a stored per-game key is still known to the current catalog, Xbox trigger list, user games, or an external launcher.
+	public bool IsKnownOrExternalKey(string key)
+	{
+		lock (gate)
+		{
+			return GameKeyChanges.IsKnownOrExternalKey(key, catalog, triggerGames, userGames);
+		}
+	}
 
 	public GameModeState State
 	{

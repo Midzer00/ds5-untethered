@@ -380,6 +380,34 @@ public sealed class ProfileBook
 	// What should be active with this game in front (null: no known game): its profile, otherwise the default.
 	public string ResolveForGame(string? key) => ProfileForGame(key) ?? DefaultId;
 
+	// Migrates per-game profile assignments when game keys change. Existing assignments on a target key are kept;
+	// Changed is raised once if anything changed.
+	public bool ApplyKeyChanges(IEnumerable<GameKeyChange> changes)
+	{
+		bool changed = false;
+		lock (gate)
+		{
+			foreach (GameKeyChange change in changes)
+			{
+				if (string.IsNullOrWhiteSpace(change.NewKey) || string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
+				{
+					continue;
+				}
+				if (!games.Remove(change.OldKey, out string? id))
+				{
+					continue;
+				}
+				changed = true;
+				games.TryAdd(change.NewKey, id);
+			}
+		}
+		if (changed)
+		{
+			Changed?.Invoke();
+		}
+		return changed;
+	}
+
 	// A profile as an export file (JSON).
 	public string Export(string id)
 	{

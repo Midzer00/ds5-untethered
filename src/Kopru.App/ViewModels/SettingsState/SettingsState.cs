@@ -114,6 +114,8 @@ public sealed partial class SettingsState : ViewModelBase
 		InitPadType();
 		InitAudioDevices();
 		InitAudioHaptics();
+		service.Games.CatalogKeysChanged += changes => RunOnUi(() => OnCatalogKeysChanged(changes));
+		service.Games.CatalogChanged += () => RunOnUi(() => CatalogChanged?.Invoke());
 		if (store != null)
 		{
 			_saveTimer = new Timer(_ => Save(includeBattery: false));
@@ -127,6 +129,15 @@ public sealed partial class SettingsState : ViewModelBase
 			// The marker is saved at once, so the migration runs only once.
 			ScheduleSave();
 		}
+	}
+
+	internal event Action? CatalogChanged;
+
+	private void OnCatalogKeysChanged(IReadOnlyList<GameKeyChange> changes)
+	{
+		_profiles.ApplyKeyChanges(changes);
+		ApplyStartFileKeyChanges(changes);
+		ApplySeenGameKeyChanges(_service.Games.Catalog, changes);
 	}
 
 	// No settings were saved before.

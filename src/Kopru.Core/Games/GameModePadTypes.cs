@@ -46,6 +46,26 @@ public sealed class PadTypeMemory
 	}
 
 	public IReadOnlyDictionary<string, VirtualPadType> Snapshot() => new Dictionary<string, VirtualPadType>(types, StringComparer.OrdinalIgnoreCase);
+
+	// Migrates choices when game keys change. Existing choices on a target key are kept.
+	public bool ApplyKeyChanges(IEnumerable<GameKeyChange> changes)
+	{
+		bool changed = false;
+		foreach (GameKeyChange change in changes)
+		{
+			if (string.IsNullOrWhiteSpace(change.NewKey) || string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
+			{
+				continue;
+			}
+			if (!types.Remove(change.OldKey, out VirtualPadType pad))
+			{
+				continue;
+			}
+			changed = true;
+			types.TryAdd(change.NewKey, pad);
+		}
+		return changed;
+	}
 }
 
 // Why games get the controller type they get.

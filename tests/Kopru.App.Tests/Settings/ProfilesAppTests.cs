@@ -117,6 +117,132 @@ public class ProfilesAppTests
 	}
 
 	[AvaloniaFact]
+	public void Startup_WithFallbackCatalog_KeepsUnknownKeysSaved_AndExcludesThemFromCounts()
+	{
+		Language? previousLanguage = Localizer.Chosen;
+		Localizer.Chosen = Language.English;
+		try
+		{
+			var controlProfile = new ControllerProfile("control-prof", "Control", new ProfileValues { GameHapticsLevel = 180 });
+			var otherProfile = new ControllerProfile("other-prof", "Other", new ProfileValues { GameHapticsLevel = 120 });
+			var initial = new AppSettings
+			{
+				Language = "en",
+				UnifiedProfile = true,
+				Profiles = [new ControllerProfile(ProfileBook.DefaultId, "Default", new ProfileValues()), controlProfile, otherProfile],
+				ActiveProfile = ProfileBook.DefaultId,
+				UserGames = [new Kopru.Core.Games.UserGame("My Indie", @"D:\Games\myindie.exe")],
+				GameProfiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+				{
+					["Control"] = controlProfile.Id,
+					["steam:870780"] = controlProfile.Id,
+					["Future Game: Special Edition"] = otherProfile.Id,
+					["steam:999999"] = otherProfile.Id,
+					["epic:Foo"] = otherProfile.Id,
+					["Fortnite"] = otherProfile.Id,
+					["myindie.exe"] = otherProfile.Id,
+					["Returnal"] = otherProfile.Id
+				},
+				GamePadTypes = new Dictionary<string, Kopru.Core.Virtual.VirtualPadType>(StringComparer.OrdinalIgnoreCase)
+				{
+					["Control"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
+					["Future Game: Special Edition"] = Kopru.Core.Virtual.VirtualPadType.DualShock4,
+					["steam:870780"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
+					["steam:999999"] = Kopru.Core.Virtual.VirtualPadType.DualShock4,
+					["epic:Foo"] = Kopru.Core.Virtual.VirtualPadType.Xbox360,
+					["Fortnite"] = Kopru.Core.Virtual.VirtualPadType.XboxSeries,
+					["myindie.exe"] = Kopru.Core.Virtual.VirtualPadType.Xbox360
+				},
+				NativeGames = ["Control", "Future Game: Special Edition", "steam:870780"],
+				XboxTriggerGames = ["Control", "Future Game: Special Edition", "Fortnite"],
+				StartFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+				{
+					["Control"] = @"D:\Games\Control\Control.exe",
+					["Future Game: Special Edition"] = @"D:\Games\Future\Future.exe",
+					["steam:870780"] = @"D:\Games\Control\Control.exe",
+					["epic:Foo"] = @"D:\Epic\Foo\Foo.exe"
+				},
+				SeenGames =
+				[
+					new Kopru.Core.Games.SeenGame("Control", @"D:\Games\Control"),
+					new Kopru.Core.Games.SeenGame("Future Game: Special Edition", @"D:\Games\Future"),
+					new Kopru.Core.Games.SeenGame("Returnal", @"D:\Games\Returnal")
+				]
+			};
+			var store = new MemorySettingsStore(initial);
+			var fake = new FakeControllerService(animate: false);
+			fake.Games.TriggerGames = new Kopru.Core.Games.XboxTriggerGames(
+				[new Kopru.Core.Games.XboxTriggerGame("Fortnite", null, ["FortniteClient.exe"])]);
+
+			var state = new SettingsState(fake, store);
+
+			// Nothing is deleted when the downloaded list fails to load and the app falls back to the older built-in list.
+			Assert.Equal(controlProfile.Id, state.Profiles.ProfileForGame("Control"));
+			Assert.Equal(otherProfile.Id, state.Profiles.ProfileForGame("Future Game: Special Edition"));
+			Assert.Equal(controlProfile.Id, state.Profiles.ProfileForGame("steam:870780"));
+			Assert.Equal(otherProfile.Id, state.Profiles.ProfileForGame("steam:999999"));
+			Assert.Equal(otherProfile.Id, state.Profiles.ProfileForGame("epic:Foo"));
+			Assert.Equal(otherProfile.Id, state.Profiles.ProfileForGame("Fortnite"));
+			Assert.Equal(otherProfile.Id, state.Profiles.ProfileForGame("myindie.exe"));
+			Assert.Equal(otherProfile.Id, state.Profiles.ProfileForGame("Returnal"));
+
+			Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, fake.Games.PadChoiceFor("Control"));
+			Assert.Equal(Kopru.Core.Virtual.VirtualPadType.DualShock4, fake.Games.PadChoiceFor("Future Game: Special Edition"));
+			Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, fake.Games.PadChoiceFor("steam:870780"));
+			Assert.Equal(Kopru.Core.Virtual.VirtualPadType.DualShock4, fake.Games.PadChoiceFor("steam:999999"));
+			Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, fake.Games.PadChoiceFor("epic:Foo"));
+			Assert.Equal(Kopru.Core.Virtual.VirtualPadType.XboxSeries, fake.Games.PadChoiceFor("Fortnite"));
+			Assert.Equal(Kopru.Core.Virtual.VirtualPadType.Xbox360, fake.Games.PadChoiceFor("myindie.exe"));
+
+			Assert.Equal(["Control", "Future Game: Special Edition", "steam:870780"], fake.Games.NativeGames);
+			Assert.Equal(["Control", "Fortnite", "Future Game: Special Edition"], fake.Games.LearnedTriggerGames);
+			Assert.Equal(@"D:\Games\Control\Control.exe", state.StartFileFor("Control"));
+			Assert.Equal(@"D:\Games\Future\Future.exe", state.StartFileFor("Future Game: Special Edition"));
+			Assert.Equal(@"D:\Games\Control\Control.exe", state.StartFileFor("steam:870780"));
+			Assert.Equal(@"D:\Epic\Foo\Foo.exe", state.StartFileFor("epic:Foo"));
+			Assert.Equal(3, state.SeenGames.Count);
+
+			// UI counts only reachable keys (Control is unreachable in the fallback list, so controlProfile shows 1 game).
+			ProfileItemViewModel controlItem = state.ProfilesPanel.Items.Single(i => i.Id == controlProfile.Id);
+			ProfileItemViewModel otherItem = state.ProfilesPanel.Items.Single(i => i.Id == otherProfile.Id);
+			Assert.Equal(Text.ProfileGames(1), controlItem.GamesText);
+			Assert.Equal(Text.ProfileGames(5), otherItem.GamesText);
+
+			var panel = new GamePanelViewModel(state, () => fake.Games.ActiveGame?.Key)
+			{
+				Game = new GameItemViewModel(new Kopru.Core.Games.KnownGame("Control", "", false, false, false, null, "steam:870780"), fake.Games)
+				{
+					Found = new Kopru.Core.Games.FoundGame("Control", Kopru.Core.Games.InstalledSource.Steam, @"D:\Games\Control", "870780"),
+					Profile = new GameProfilePicker(state, "steam:870780")
+				}
+			};
+			Assert.False(panel.IsProfileShared);
+
+			var editor = new GamePanelViewModel(state, () => fake.Games.ActiveGame?.Key);
+			editor.EditProfile(controlProfile.Id);
+			Assert.Equal(Text.ProfileGames(1), editor.SourceText);
+
+			// Saving preserves every unknown key in settings.json.
+			state.SaveNow();
+			AppSettings persisted = store.Load()!;
+			Assert.Equal(controlProfile.Id, persisted.GameProfiles!["Control"]);
+			Assert.Equal(otherProfile.Id, persisted.GameProfiles["Future Game: Special Edition"]);
+			Assert.Equal(Kopru.Core.Virtual.VirtualPadType.DualShock4, persisted.GamePadTypes!["Future Game: Special Edition"]);
+
+			// Once the newer catalog loads, the unreachable game counts again and keeps its saved controller type.
+			var newer = new Kopru.Core.Games.GameCatalog(
+				fake.Games.Catalog.Games.Append(new Kopru.Core.Games.CatalogGame("Future Game: Special Edition", ["future.exe"], null, true, true)).ToList());
+			fake.Games.SetCatalog(newer);
+			Assert.Equal(Kopru.Core.Virtual.VirtualPadType.DualShock4, fake.Games.PadChoiceFor("Future Game: Special Edition"));
+			Assert.Equal(Text.ProfileGames(6), state.ProfilesPanel.Items.Single(i => i.Id == otherProfile.Id).GamesText);
+		}
+		finally
+		{
+			Localizer.Chosen = previousLanguage;
+		}
+	}
+
+	[AvaloniaFact]
 	public void KnownGame_ActivatesItsProfile_OtherwiseTheDefault()
 	{
 		var fake = new FakeControllerService(animate: false);

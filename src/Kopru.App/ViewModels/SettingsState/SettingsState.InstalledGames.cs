@@ -118,6 +118,92 @@ public sealed partial class SettingsState
 		return true;
 	}
 
+	private bool ApplyStartFileKeyChanges(IEnumerable<GameKeyChange> changes)
+	{
+		if (StartFiles.Count == 0)
+		{
+			return false;
+		}
+		Dictionary<string, string>? next = null;
+		foreach (GameKeyChange change in changes)
+		{
+			if (string.IsNullOrWhiteSpace(change.NewKey) || string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
+			{
+				continue;
+			}
+			if (next == null)
+			{
+				if (!StartFiles.ContainsKey(change.OldKey))
+				{
+					continue;
+				}
+				next = new Dictionary<string, string>(StartFiles, StringComparer.OrdinalIgnoreCase);
+			}
+			if (!next.Remove(change.OldKey, out string? path))
+			{
+				continue;
+			}
+			next.TryAdd(change.NewKey, path);
+		}
+		if (next == null)
+		{
+			return false;
+		}
+		StartFiles = next;
+		return true;
+	}
+
+	private bool ApplySeenGameKeyChanges(GameCatalog catalog, IEnumerable<GameKeyChange> changes)
+	{
+		if (catalog.Games.Count == 0 || SeenGames.Count == 0)
+		{
+			return false;
+		}
+		var renames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		foreach (GameKeyChange change in changes)
+		{
+			if (!string.IsNullOrWhiteSpace(change.NewKey) && catalog.FindByKey(change.NewKey) != null
+				&& !string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
+			{
+				renames[change.OldKey] = change.NewKey;
+			}
+		}
+		if (renames.Count == 0)
+		{
+			return false;
+		}
+		var existing = new HashSet<string>(SeenGames.Select(s => s.Name), StringComparer.OrdinalIgnoreCase);
+		var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		var next = new List<SeenGame>(SeenGames.Count);
+		bool changed = false;
+		foreach (SeenGame entry in SeenGames)
+		{
+			string name = entry.Name;
+			if (renames.TryGetValue(name, out string? renamed))
+			{
+				if (existing.Contains(renamed))
+				{
+					changed = true;
+					continue;
+				}
+				name = renamed;
+				changed = true;
+			}
+			if (!seen.Add(name))
+			{
+				changed = true;
+				continue;
+			}
+			next.Add(string.Equals(name, entry.Name, StringComparison.Ordinal) ? entry : entry with { Name = name });
+		}
+		if (!changed)
+		{
+			return false;
+		}
+		SeenGames = next;
+		return true;
+	}
+
 	private void LoadInstalledGames(AppSettings saved)
 	{
 		InstalledGamesOnly = saved.InstalledGamesOnly;

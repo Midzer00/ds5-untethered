@@ -71,4 +71,30 @@ public sealed class NativeSupportDetector
 		}
 		return learned.Remove(key);
 	}
+
+	public bool ApplyKeyChanges(IEnumerable<GameKeyChange> changes)
+	{
+		bool changed = false;
+		foreach (GameKeyChange change in changes)
+		{
+			if (string.IsNullOrWhiteSpace(change.NewKey) || string.Equals(change.OldKey, change.NewKey, StringComparison.OrdinalIgnoreCase))
+			{
+				continue;
+			}
+			if (string.Equals(evidenceKey, change.OldKey, StringComparison.OrdinalIgnoreCase))
+			{
+				evidenceKey = change.NewKey;
+			}
+			if (!learned.Remove(change.OldKey, out bool value))
+			{
+				continue;
+			}
+			changed = true;
+			if (value || !learned.ContainsKey(change.NewKey))
+			{
+				learned[change.NewKey] = value;
+			}
+		}
+		return changed;
+	}
 }
