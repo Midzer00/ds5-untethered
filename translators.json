@@ -1,0 +1,79 @@
+{
+  "generated": "2026-12-30T20:08:19Z",
+  "languages": {
+    "ja": [
+      {
+        "login": "Gagnofish",
+        "commits": 1,
+        "first": "2026-12-25",
+        "last": "2026-12-25"
+      },
+      {
+        "login": "umaidango",
+        "commits": 1,
+        "first": "2026-11-29",
+        "last": "2026-11-29"
+      }
+    ],
+    "pt-BR": [
+      {
+        "login": "hakanasora",
+        "commits": 1,
+        "first": "2026-12-28",
+        "last": "2026-12-28"
+      },
+      {
+        "login": "Gagnofish",
+        "commits": 1,
+        "first": "2026-12-25",
+        "last": "2026-12-25"
+      },
+      {
+        "login": "tmateus7",
+        "commits": 1,
+        "first": "2026-12-22",
+        "last": "2026-12-22"
+      }
+    ],
+    "ru": [
+      {
+        "login": "hakanasora",
+        "commits": 1,
+        "first": "2026-12-28",
+        "last": "2026-12-28"
+      },
+      {
+        "login": "Gagnofish",
+        "commits": 1,
+        "first": "2026-12-25",
+        "last": "2026-12-25"
+      },
+      {
+        "login": "cat5e-inv",
+        "commits": 1,
+        "first": "2026-11-28",
+        "last": "2026-11-28"
+      }
+    ],
+    "zh-Hans": [
+      {
+        "login": "hakanasora",
+        "commits": 1,
+        "first": "2026-12-28",
+        "last": "2026-12-28"
+      },
+      {
+        "login": "Gagnofish",
+        "commits": 1,
+        "first": "2026-12-25",
+        "last": "2026-12-25"
+      },
+      {
+        "login": "chongchonghaoman",
+        "commits": 1,
+        "first": "2026-12-02",
+        "last": "2026-12-02"
+      }
+    ]
+  }
+}
