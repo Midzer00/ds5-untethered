@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Runtime.InteropServices;
 using System.Text;
 using Kopru.Core.Games;
 
@@ -25,6 +26,7 @@ public static class SteamAppInfo
 	// Large enough for any real entry; a bigger size means the file is not what we think it is.
 	private const int MaxEntrySize = 64 * 1024 * 1024;
 	private const int MaxDepth = 32;
+	private const int MaxStringLength = 1 << 20; // UTF-8 bytes or UTF-16 code units
 
 	// Far more keys than a real string table has (a few thousand); a bigger count means a broken file.
 	private const uint MaxStrings = 1_000_000;
@@ -173,15 +175,21 @@ public static class SteamAppInfo
 					path.RemoveAt(path.Count - 1);
 					break;
 				case 1:
-					string text = ReadString(reader);
-					if (inCategory && text.Trim() is { Length: > 0 } t && t != "0")
+					// Only common/type and category values need UTF-8 decoding.
+					bool isType = path.Count == 2 && path[1] == "common" && string.Equals(key, "type", StringComparison.OrdinalIgnoreCase);
+					if (!inCategory && !isType)
+					{
+						SkipString(reader, wide: false);
+						break;
+					}
+					string text = ReadString(reader).Trim();
+					if (inCategory && text.Length > 0 && text != "0")
 					{
 						AddCategory(key, categories);
 					}
-					else if (path.Count == 2 && path[1] == "common" && string.Equals(key, "type", StringComparison.OrdinalIgnoreCase)
-						&& text.Trim().Length > 0)
+					else if (isType && text.Length > 0)
 					{
-						kind = text.Trim();
+						kind = text;
 					}
 					break;
 				case 2:
@@ -197,7 +205,7 @@ public static class SteamAppInfo
 					reader.ReadSingle();
 					break;
 				case 5:
-					ReadWideString(reader);
+					SkipString(reader, wide: true);
 					break;
 				case 7:
 				case 10:
@@ -244,20 +252,20 @@ public static class SteamAppInfo
 				break;
 			}
 			bytes.Add(b);
-			if (bytes.Count > 1 << 20)
+			if (bytes.Count > MaxStringLength)
 			{
 				throw new InvalidDataException("appinfo.vdf: string too long");
 			}
 		}
-		return Encoding.UTF8.GetString(bytes.ToArray());
+		return Encoding.UTF8.GetString(CollectionsMarshal.AsSpan(bytes));
 	}
 
-	private static void ReadWideString(BinaryReader reader)
+	private static void SkipString(BinaryReader reader, bool wide)
 	{
 		int count = 0;
-		while (reader.ReadUInt16() != 0)
+		while ((wide ? reader.ReadUInt16() : reader.ReadByte()) != 0)
 		{
-			if (++count > 1 << 20)
+			if (++count > MaxStringLength)
 			{
 				throw new InvalidDataException("appinfo.vdf: string too long");
 			}

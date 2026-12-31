@@ -63,7 +63,7 @@ public class PlayStationSupportTests
 	// --- appinfo.vdf ---
 
 	// A made-up appinfo.vdf: per app its categories (as "1" strings, one as an int32), plus other fields around them.
-	private static byte[] AppInfo(uint magic, params (uint AppId, int[] Categories)[] apps)
+	private static byte[] AppInfo(uint magic, (uint AppId, int[] Categories)[] apps, string? name = null)
 	{
 		bool table = magic == SteamAppInfo.Magic29;
 		var strings = new List<string>();
@@ -119,8 +119,9 @@ public class PlayStationSupportTests
 			w.Write((byte)0); Key(w, "appinfo");
 			w.Write((byte)2); Key(w, "appid"); w.Write((int)appId);
 			w.Write((byte)0); Key(w, "common");
-			w.Write((byte)1); Key(w, "name"); Text(w, "Game " + appId);
-			w.Write((byte)1); Key(w, "type"); Text(w, appId == 300 ? "Application" : "Game");
+			w.Write((byte)1); Key(w, "name"); Text(w, name ?? "Game " + appId);
+			w.Write((byte)5); Key(w, "wide"); w.Write(Encoding.Unicode.GetBytes("A遊\0"));
+			w.Write((byte)1); Key(w, "type"); Text(w, appId == 300 ? "Application" : " Game ");
 			w.Write((byte)7); Key(w, "token"); w.Write(5UL);
 			w.Write((byte)3); Key(w, "ratio"); w.Write(1.5f);
 			w.Write((byte)0); Key(w, "category");
@@ -136,6 +137,7 @@ public class PlayStationSupportTests
 				}
 			}
 			w.Write((byte)1); Key(w, "category_57x"); Text(w, "1");
+			w.Write((byte)1); Key(w, "category_99"); Text(w, " 0 ");
 			w.Write((byte)8); // category
 			w.Write((byte)8); // common
 			w.Write((byte)0); Key(w, "config");
@@ -206,6 +208,27 @@ public class PlayStationSupportTests
 		Assert.True(SteamAppDetails.IsGameType("demo"));
 		Assert.False(SteamAppDetails.IsGameType("Tool"));
 		Assert.False(SteamAppDetails.IsGameType(null));
+	}
+
+	[Theory]
+	[InlineData(SteamAppInfo.Magic27)]
+	[InlineData(SteamAppInfo.Magic28)]
+	[InlineData(SteamAppInfo.Magic29)]
+	public void AppInfo_SkipsUnusedTextWithoutCopyingIt_AndStillChecksTheByteLimit(uint magic)
+	{
+		// The name precedes both fields we need. Two UTF-8 bytes per character, right at the 1 MiB limit.
+		const int limit = 1 << 20;
+		string name = new('é', limit / 2);
+		using var stream = new MemoryStream(AppInfo(magic, [(100, [57])], name));
+		long before = GC.GetAllocatedBytesForCurrentThread();
+		var details = SteamAppInfo.ReadDetails(stream, [100]);
+		long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+		Assert.NotNull(details);
+		Assert.Equal(new SteamAppDetails(PlayStationPad.DualSense, "Game"), details[100]);
+		Assert.True(allocated < limit, $"Allocated {allocated} bytes reading an unused name");
+
+		using var tooLong = new MemoryStream(AppInfo(magic, [(100, [57])], name + "x"));
+		Assert.Null(SteamAppInfo.ReadDetails(tooLong, [100]));
 	}
 
 	[Fact]
