@@ -2,6 +2,7 @@
 using System.Buffers.Binary;
 using Kopru.Core.Audio;
 using Kopru.Core.Bluetooth;
+using Kopru.Core.Hid;
 using Kopru.Core.Protocol;
 using Xunit;
 
@@ -36,6 +37,7 @@ internal sealed class FakeOpusEncoder : IOpusEncoder
 	}
 }
 
+[Collection("AppLog")]
 public class SpeakerAudioTests
 {
 	// The built-in speaker's level for a mono mix of `level` (SpeakerAudioSender.SpeakerGain).
@@ -332,23 +334,352 @@ public class SpeakerAudioTests
 			session.Haptics.Push(50, 50);
 		}
 		session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0))); // ~2625 samples (past the prefill): six Opus frames
-		SpinWait.SpinUntil(() => link.Writes.Count(w => w[0] == 0x32) >= 2, 3000);
+		SpinWait.SpinUntil(() => link.Writes.Count(w => w[0] == SpeakerReports.ReportId) >= 8, 3000);
 
 		List<byte[]> stream = link.Writes.Where(w => w[0] is 0x32 or 0x36).ToList();
-		Assert.True(stream.Count >= 7);
-		// First the six frames of speech (with haptics inside), then haptics-only reports; the counter runs on.
+		Assert.True(stream.Count >= 8);
+		// First the six frames of speech (with haptics inside), then quiet 0x36 filler reports; the counter runs on and
+		// the stream never switches down to 0x32.
+		Assert.All(stream, w =>
+		{
+			Assert.Equal(SpeakerReports.ReportId, w[0]);
+			Assert.All(w[5..10], b => Assert.Equal(BluetoothReports.SpeakerBufferDepth, b));
+			Assert.Equal(547, w.Length);
+		});
 		for (int i = 0; i < 6; i++)
 		{
-			Assert.Equal(0x36, stream[i][0]);
+			Assert.All(stream[i].AsSpan(SpeakerReports.OpusOffset, SpeakerReports.OpusFrameBytes).ToArray(), b => Assert.Equal(0xAB, b));
 		}
-		Assert.Equal(0x32, stream[6][0]);
+		Assert.Equal(SpeakerReports.SilentOpusFrame.ToArray(), stream[6].AsSpan(SpeakerReports.OpusOffset, SpeakerReports.OpusFrameBytes).ToArray());
 		Assert.True((sbyte)stream[0][13] > 0); // the mixer's haptics are inside the speaker report
 		Assert.Equal(stream[0][10] + 1, stream[1][10]);
 		Assert.Equal(stream[5][10] + 1, stream[6][10]);
-		Assert.All(stream, w => Assert.Equal(547, w.Length));
 		Assert.Equal(Crc.Compute(Crc.OutputSeed, stream[0].AsSpan(0, 394)), BinaryPrimitives.ReadUInt32LittleEndian(stream[0].AsSpan(394)));
-		Assert.All(stream[6].AsSpan(142).ToArray(), b => Assert.Equal(0, b));
+		Assert.Equal(Crc.Compute(Crc.OutputSeed, stream[6].AsSpan(0, 394)), BinaryPrimitives.ReadUInt32LittleEndian(stream[6].AsSpan(394)));
 		Assert.Equal(6, session.SpeakerReports);
+	}
+
+	[Fact]
+	public void SilentOpusFrame_IsValid200ByteSilence_AndAllocatesNothing()
+	{
+		byte[] silent = SpeakerReports.SilentOpusFrame.ToArray();
+		Assert.Equal(SpeakerReports.OpusFrameBytes, silent.Length);
+#pragma warning disable CS0618
+		Concentus.Structs.OpusDecoder decoder = new(SpeakerAudioSender.OpusRate, 2);
+#pragma warning restore CS0618
+		short[] decoded = new short[SpeakerAudioSender.FrameSamples * 2];
+		Assert.Equal(SpeakerAudioSender.FrameSamples, decoder.Decode(silent, decoded, SpeakerAudioSender.FrameSamples, false));
+		Assert.All(decoded, s => Assert.Equal(0, s));
+
+		long before = GC.GetAllocatedBytesForCurrentThread();
+		int total = 0;
+		for (int i = 0; i < 100; i++)
+		{
+			total += SpeakerReports.SilentOpusFrame.Length;
+		}
+		long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+		Assert.Equal(100 * SpeakerReports.OpusFrameBytes, total);
+		Assert.Equal(0, allocated);
+	}
+
+	private static bool HasSilentFillerAfterEncoded(FakeLink link, byte[] silentOpus)
+	{
+		byte[][] writes = link.Writes.ToArray();
+		int lastEncoded = Array.FindLastIndex(writes, w => w[0] == SpeakerReports.ReportId && w[SpeakerReports.OpusOffset] == 0xAB);
+		return lastEncoded >= 0 && Array.FindIndex(writes, lastEncoded + 1,
+			w => w[0] == SpeakerReports.ReportId && w.AsSpan(SpeakerReports.OpusOffset, SpeakerReports.OpusFrameBytes).SequenceEqual(silentOpus)) >= 0;
+	}
+
+	[Fact]
+	public void SessionWithSpeaker_UpgradesFrom0x32ToLatched0x36_OnFirstSpeakerFrame()
+	{
+		FakeLink link = new();
+		using BluetoothSession session = new(link);
+		FakeOpusEncoder encoder = new();
+		session.Speaker = new SpeakerAudioSender(encoder) { Volume = 1 };
+		byte[] silentOpus = SpeakerReports.SilentOpusFrame.ToArray();
+
+		// Haptics active while speaker is quiet: stays on 0x32 at DefaultBufferDepth (0x20) with no 0x36 reports.
+		for (int i = 0; i < 64; i++)
+		{
+			session.Haptics.Push(40, -40);
+		}
+		session.WakeHaptics();
+		Assert.True(SpinWait.SpinUntil(() => link.Writes.Count(w => w[0] == BluetoothReports.HapticsId) >= 3, 3000));
+		int quietPrefix = link.Writes.Count(w => w[0] is 0x32 or 0x36);
+		Assert.Equal(0, session.SpeakerReports);
+		Assert.DoesNotContain(link.Writes, w => w[0] == SpeakerReports.ReportId);
+
+		// First real speaker frame latches to 0x36(0x50) and stays latched with SilentOpusFrame after draining.
+		session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0)));
+		Assert.True(SpinWait.SpinUntil(() => session.SpeakerReports >= 6 && session.Speaker.Buffered == 0, 3000));
+		Assert.True(SpinWait.SpinUntil(() => HasSilentFillerAfterEncoded(link, silentOpus), 3000));
+
+		Assert.Equal(1, session.HapticsStreams);
+		List<byte[]> stream = link.Writes.Where(w => w[0] is 0x32 or 0x36).ToList();
+		int firstSpeaker = stream.FindIndex(w => w[0] == SpeakerReports.ReportId);
+		Assert.True(firstSpeaker >= quietPrefix);
+		Assert.All(stream.Take(firstSpeaker), w =>
+		{
+			Assert.Equal(BluetoothReports.HapticsId, w[0]);
+			Assert.All(w[5..10], b => Assert.Equal(BluetoothReports.DefaultBufferDepth, b));
+			Assert.All(w.AsSpan(BluetoothReports.HapticsSize).ToArray(), b => Assert.Equal(0, b));
+		});
+		Assert.All(stream.Skip(firstSpeaker), w =>
+		{
+			Assert.Equal(SpeakerReports.ReportId, w[0]);
+			Assert.All(w[5..10], b => Assert.Equal(BluetoothReports.SpeakerBufferDepth, b));
+		});
+		Assert.All(stream[firstSpeaker].AsSpan(SpeakerReports.OpusOffset, SpeakerReports.OpusFrameBytes).ToArray(), b => Assert.Equal(0xAB, b));
+		Assert.Equal(silentOpus, stream[^1].AsSpan(SpeakerReports.OpusOffset, SpeakerReports.OpusFrameBytes).ToArray());
+		for (int i = 1; i < stream.Count; i++)
+		{
+			Assert.Equal(unchecked((byte)(stream[i - 1][10] + 1)), stream[i][10]);
+		}
+		Assert.Equal(6, session.SpeakerReports);
+	}
+
+	[Fact]
+	public void SessionWithoutSpeaker_HapticsOnly_Stays0x32AtDefaultDepth()
+	{
+		FakeLink link = new();
+		RecordingWait wait = new();
+		using BluetoothSession session = new(link) { PreciseWaitFactory = () => wait };
+		for (int i = 0; i < 64; i++)
+		{
+			session.Haptics.Push(40, -40);
+		}
+		session.WakeHaptics();
+		Assert.True(SpinWait.SpinUntil(() => session.HapticsStreams == 1 && !session.IsHapticsStreaming, 3000));
+
+		List<byte[]> stream = link.Writes.Where(w => w[0] is 0x32 or 0x36).ToList();
+		Assert.Equal(2 + BluetoothSession.SilentReportsBeforeStop, stream.Count);
+		Assert.All(stream, w =>
+		{
+			Assert.Equal(BluetoothReports.HapticsId, w[0]);
+			Assert.All(w[5..10], b => Assert.Equal(BluetoothReports.DefaultBufferDepth, b));
+		});
+	}
+
+	[Fact]
+	public void SessionWithSpeaker_SilentSpeaker_Stays0x32AtDefaultDepth_AndStopsCleanlyWhenIdle()
+	{
+		FakeLink link = new();
+		RecordingWait wait = new();
+		using BluetoothSession session = new(link)
+		{
+			PreciseWaitFactory = () => wait,
+			Speaker = new SpeakerAudioSender(new FakeOpusEncoder())
+		};
+
+		// Attaching a silent speaker does not start an idle stream.
+		session.WakeHaptics();
+		Assert.False(session.IsHapticsStreaming);
+		Assert.Equal(0, session.HapticsStreams);
+
+		// A haptics burst starts the stream, stays on 0x32(0x20), never sends 0x36, and stops after the normal silent tail.
+		for (int i = 0; i < 64; i++)
+		{
+			session.Haptics.Push(40, -40);
+		}
+		session.WakeHaptics();
+		Assert.True(SpinWait.SpinUntil(() => session.HapticsStreams == 1 && !session.IsHapticsStreaming, 3000));
+
+		List<byte[]> stream = link.Writes.Where(w => w[0] is 0x32 or 0x36).ToList();
+		Assert.Equal(2 + BluetoothSession.SilentReportsBeforeStop, stream.Count);
+		Assert.Equal(0, session.SpeakerReports);
+		Assert.All(stream, w =>
+		{
+			Assert.Equal(BluetoothReports.HapticsId, w[0]);
+			Assert.All(w[5..10], b => Assert.Equal(BluetoothReports.DefaultBufferDepth, b));
+			Assert.Equal(Crc.Compute(Crc.OutputSeed, w.AsSpan(0, BluetoothReports.HapticsSize - 4)),
+				BinaryPrimitives.ReadUInt32LittleEndian(w.AsSpan(BluetoothReports.HapticsSize - 4)));
+		});
+	}
+
+	[Fact]
+	public void SessionWithSpeaker_StreamStopAndRestart_ResetsLatchBackTo0x32()
+	{
+		FakeLink link = new();
+		RecordingWait wait = new();
+		using BluetoothSession session = new(link)
+		{
+			PreciseWaitFactory = () => wait,
+			Speaker = new SpeakerAudioSender(new FakeOpusEncoder())
+		};
+
+		// Stream 1: speaker audio latches 0x36(0x50) through the idle tail.
+		session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0)));
+		Assert.True(SpinWait.SpinUntil(() => session.HapticsStreams == 1 && !session.IsHapticsStreaming, 3000));
+		List<byte[]> stream1 = link.Writes.Where(w => w[0] is 0x32 or 0x36).ToList();
+		Assert.Equal(6 + BluetoothSession.SilentReportsBeforeStop, stream1.Count);
+		Assert.All(stream1, w => Assert.Equal(SpeakerReports.ReportId, w[0]));
+		Assert.Equal(6, session.SpeakerReports);
+
+		// Stream 2: haptics only returns to 0x32(0x20) with no 0x36 reports.
+		int afterStream1 = link.Writes.Count;
+		for (int i = 0; i < 64; i++)
+		{
+			session.Haptics.Push(40, -40);
+		}
+		session.WakeHaptics();
+		Assert.True(SpinWait.SpinUntil(() => session.HapticsStreams == 2 && !session.IsHapticsStreaming, 3000));
+		List<byte[]> stream2 = link.Writes.Skip(afterStream1).Where(w => w[0] is 0x32 or 0x36).ToList();
+		Assert.Equal(2 + BluetoothSession.SilentReportsBeforeStop, stream2.Count);
+		Assert.All(stream2, w =>
+		{
+			Assert.Equal(BluetoothReports.HapticsId, w[0]);
+			Assert.All(w[5..10], b => Assert.Equal(BluetoothReports.DefaultBufferDepth, b));
+		});
+		Assert.Equal(6, session.SpeakerReports);
+
+		// Stream 3: speaker audio latches 0x36(0x50) again.
+		int afterStream2 = link.Writes.Count;
+		session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0)));
+		Assert.True(SpinWait.SpinUntil(() => session.HapticsStreams == 3 && !session.IsHapticsStreaming, 3000));
+		List<byte[]> stream3 = link.Writes.Skip(afterStream2).Where(w => w[0] is 0x32 or 0x36).ToList();
+		Assert.Equal(6 + BluetoothSession.SilentReportsBeforeStop, stream3.Count);
+		Assert.All(stream3, w => Assert.Equal(SpeakerReports.ReportId, w[0]));
+		Assert.Equal(12, session.SpeakerReports);
+	}
+
+	[Fact]
+	public void SessionWithSpeaker_DetachingSpeakerMidStream_ResetsLatchTo0x32()
+	{
+		FakeLink link = new();
+		using BluetoothSession session = new(link) { Speaker = new SpeakerAudioSender(new FakeOpusEncoder()) };
+		byte[] silentOpus = SpeakerReports.SilentOpusFrame.ToArray();
+		session.MicStreamEnabled = true;
+
+		session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0)));
+		Assert.True(SpinWait.SpinUntil(() => HasSilentFillerAfterEncoded(link, silentOpus), 3000));
+
+		int atDetach = link.Writes.Count;
+		session.Speaker = null;
+		Assert.True(SpinWait.SpinUntil(() => link.Writes.Skip(atDetach).Count(w => w[0] == BluetoothReports.HapticsId) >= 2, 3000));
+
+		// Re-attaching a silent speaker stays on 0x32(0x20) until speaker audio plays again.
+		int atReattach = link.Writes.Count;
+		session.Speaker = new SpeakerAudioSender(new FakeOpusEncoder());
+		Assert.True(SpinWait.SpinUntil(() => link.Writes.Skip(atReattach).Count(w => w[0] is 0x32 or 0x36) >= 3, 3000));
+
+		Assert.Equal(1, session.HapticsStreams);
+		List<byte[]> afterReattach = link.Writes.Skip(atReattach).Where(w => w[0] is 0x32 or 0x36).ToList();
+		Assert.All(afterReattach, w =>
+		{
+			Assert.Equal(BluetoothReports.HapticsId, w[0]);
+			Assert.All(w[5..10], b => Assert.Equal(BluetoothReports.DefaultBufferDepth, b));
+			Assert.Equal(MicPackets.StreamMicOn, w[MicPackets.StreamControlOffset]);
+			Assert.Equal(Crc.Compute(Crc.OutputSeed, w.AsSpan(0, BluetoothReports.HapticsSize - 4)),
+				BinaryPrimitives.ReadUInt32LittleEndian(w.AsSpan(BluetoothReports.HapticsSize - 4)));
+			Assert.All(w.AsSpan(BluetoothReports.HapticsSize).ToArray(), b => Assert.Equal(0, b));
+		});
+	}
+
+	[Fact]
+	public void SessionWithSpeaker_ReplacingSpeakerMidStream_ResetsLatchTo0x32()
+	{
+		FakeLink link = new();
+		using BluetoothSession session = new(link) { Speaker = new SpeakerAudioSender(new FakeOpusEncoder()) };
+		byte[] silentOpus = SpeakerReports.SilentOpusFrame.ToArray();
+		session.MicStreamEnabled = true;
+
+		session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0)));
+		Assert.True(SpinWait.SpinUntil(() => HasSilentFillerAfterEncoded(link, silentOpus), 3000));
+
+		// Replace directly with a new silent SpeakerAudioSender instance (never going through null).
+		int atReplace = link.Writes.Count;
+		session.Speaker = new SpeakerAudioSender(new FakeOpusEncoder());
+		Assert.True(SpinWait.SpinUntil(() => link.Writes.Skip(atReplace).Count(w => w[0] == BluetoothReports.HapticsId) >= 3, 3000));
+
+		Assert.Equal(1, session.HapticsStreams);
+		List<byte[]> postReplace = link.Writes.Skip(atReplace).Where(w => w[0] is 0x32 or 0x36).ToList();
+		int firstReset = postReplace.FindIndex(w => w[0] == BluetoothReports.HapticsId);
+		Assert.True(firstReset >= 0);
+		Assert.All(postReplace.Skip(firstReset), w =>
+		{
+			Assert.Equal(BluetoothReports.HapticsId, w[0]);
+			Assert.All(w[5..10], b => Assert.Equal(BluetoothReports.DefaultBufferDepth, b));
+			Assert.Equal(Crc.Compute(Crc.OutputSeed, w.AsSpan(0, BluetoothReports.HapticsSize - 4)),
+				BinaryPrimitives.ReadUInt32LittleEndian(w.AsSpan(BluetoothReports.HapticsSize - 4)));
+		});
+
+		// Speaker audio on the replacement instance latches 0x36(0x50) again.
+		int beforeSecondSpeech = link.Writes.Count;
+		session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0)));
+		Assert.True(SpinWait.SpinUntil(() => session.SpeakerReports >= 12, 3000));
+		Assert.Contains(link.Writes.Skip(beforeSecondSpeech), w => w[0] == SpeakerReports.ReportId);
+	}
+
+	[Fact]
+	public void SessionWithSpeaker_MicOn_WritesValidCrcFor0x32BeforeLatch_And0x36AfterLatch()
+	{
+		FakeLink link = new();
+		using BluetoothSession session = new(link) { Speaker = new SpeakerAudioSender(new FakeOpusEncoder()) };
+		byte[] silentOpus = SpeakerReports.SilentOpusFrame.ToArray();
+		session.MicStreamEnabled = true;
+
+		// Before speaker audio plays: mic-on report is 0x32(0x20) with the 0x32 CRC offset.
+		Assert.True(SpinWait.SpinUntil(() => link.Writes.Count(w => w[0] == BluetoothReports.HapticsId) >= 2, 3000));
+		Assert.DoesNotContain(link.Writes, w => w[0] == SpeakerReports.ReportId);
+		Assert.Equal(0, session.SpeakerReports);
+		byte[] beforeLatch = link.Writes.First(w => w[0] == BluetoothReports.HapticsId);
+		Assert.All(beforeLatch[5..10], b => Assert.Equal(BluetoothReports.DefaultBufferDepth, b));
+		Assert.Equal(MicPackets.StreamMicOn, beforeLatch[MicPackets.StreamControlOffset]);
+		Assert.Equal(Crc.Compute(Crc.OutputSeed, beforeLatch.AsSpan(0, BluetoothReports.HapticsSize - 4)),
+			BinaryPrimitives.ReadUInt32LittleEndian(beforeLatch.AsSpan(BluetoothReports.HapticsSize - 4)));
+		Assert.All(beforeLatch.AsSpan(BluetoothReports.HapticsSize).ToArray(), b => Assert.Equal(0, b));
+
+		// After speaker audio plays: encoded and latched quiet 0x36(0x50) reports use the 0x36 CRC offset.
+		session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0)));
+		Assert.True(SpinWait.SpinUntil(() => HasSilentFillerAfterEncoded(link, silentOpus), 3000));
+
+		byte[] encoded = link.Writes.First(w => w[0] == SpeakerReports.ReportId && w[SpeakerReports.OpusOffset] == 0xAB);
+		byte[] quiet = link.Writes.Last(w => w[0] == SpeakerReports.ReportId
+			&& w.AsSpan(SpeakerReports.OpusOffset, SpeakerReports.OpusFrameBytes).SequenceEqual(silentOpus));
+		foreach (byte[] report in new[] { encoded, quiet })
+		{
+			Assert.All(report[5..10], b => Assert.Equal(BluetoothReports.SpeakerBufferDepth, b));
+			Assert.Equal(MicPackets.StreamMicOn, report[MicPackets.StreamControlOffset]);
+			Assert.Equal(Crc.Compute(Crc.OutputSeed, report.AsSpan(0, SpeakerReports.CrcOffset)),
+				BinaryPrimitives.ReadUInt32LittleEndian(report.AsSpan(SpeakerReports.CrcOffset)));
+		}
+		Assert.Equal(6, session.SpeakerReports);
+	}
+
+	[Fact]
+	public void SessionWithSpeaker_WiredAudioHandoff_ResetsLatchOnReturnToBluetooth()
+	{
+		FakeLink bt = new();
+		using BluetoothSession session = new(bt) { Speaker = new SpeakerAudioSender(new FakeOpusEncoder()) };
+		byte[] silentOpus = SpeakerReports.SilentOpusFrame.ToArray();
+		session.HapticsRefill = () =>
+		{
+			if (session.Haptics.Buffered < 64)
+			{
+				session.Haptics.Push(20, -20);
+			}
+		};
+
+		session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0)));
+		Assert.True(SpinWait.SpinUntil(() => HasSilentFillerAfterEncoded(bt, silentOpus), 3000));
+
+		FakeLink usb = new(Transport.Usb, UsbReports.OutputSize);
+		FakeWiredAudioSink sink = new();
+		session.AttachWired(usb, sink);
+		Assert.True(SpinWait.SpinUntil(() => { lock (sink.Writes) return sink.Writes.Count >= 2; }, 3000));
+
+		int beforeDetach = bt.Writes.Count;
+		session.DetachWired("test");
+		Assert.True(SpinWait.SpinUntil(() => bt.Writes.Skip(beforeDetach).Count(w => w[0] is 0x32 or 0x36) >= 3, 3000));
+
+		Assert.Equal(1, session.HapticsStreams);
+		List<byte[]> resumed = bt.Writes.Skip(beforeDetach).Where(w => w[0] is 0x32 or 0x36).ToList();
+		Assert.All(resumed, w =>
+		{
+			Assert.Equal(BluetoothReports.HapticsId, w[0]);
+			Assert.All(w[5..10], b => Assert.Equal(BluetoothReports.DefaultBufferDepth, b));
+		});
 	}
 
 	[Fact]
@@ -414,6 +745,288 @@ public class SpeakerAudioTests
 		// Other tests may log jack lines at the same time, so only presence is checked.
 		Assert.Contains(lines, l => l == "bt: jack: headphones in, microphone in");
 		Assert.Contains(lines, l => l == "bt: jack: headphones out, microphone out");
+	}
+
+	private sealed class TickWait(Action<int> beforeNextTick) : IPreciseWait
+	{
+		private int nextTick;
+
+		public bool HighResolution => true;
+
+		public bool WaitUntil(long timestamp, bool spinFinal, WaitHandle? wake = null)
+		{
+			beforeNextTick(++nextTick);
+			return true;
+		}
+
+		public void Idle()
+		{
+		}
+
+		public void Dispose()
+		{
+		}
+	}
+
+	private static void PushHapticsFrame(BluetoothSession session)
+	{
+		for (int i = 0; i < BluetoothReports.HapticsFrames; i++)
+		{
+			session.Haptics.Push(40, -40);
+		}
+	}
+
+	private static void AssertValidHapticsReport(byte[] report)
+	{
+		Assert.Equal(BluetoothReports.HapticsId, report[0]);
+		Assert.All(report[5..10], b => Assert.Equal(BluetoothReports.DefaultBufferDepth, b));
+		Assert.Equal(Crc.Compute(Crc.OutputSeed, report.AsSpan(0, BluetoothReports.HapticsSize - 4)),
+			BinaryPrimitives.ReadUInt32LittleEndian(report.AsSpan(BluetoothReports.HapticsSize - 4)));
+		Assert.All(report.AsSpan(BluetoothReports.HapticsSize).ToArray(), b => Assert.Equal(0, b));
+	}
+
+	private static void AssertValidSpeakerReport(byte[] report)
+	{
+		Assert.Equal(SpeakerReports.ReportId, report[0]);
+		Assert.All(report[5..10], b => Assert.Equal(BluetoothReports.SpeakerBufferDepth, b));
+		Assert.Equal(Crc.Compute(Crc.OutputSeed, report.AsSpan(0, SpeakerReports.CrcOffset)),
+			BinaryPrimitives.ReadUInt32LittleEndian(report.AsSpan(SpeakerReports.CrcOffset)));
+	}
+
+	[Fact]
+	public void SessionWithSpeaker_LatchedStream_StepsDownTo0x32_AfterIdleAndQuietHaptics()
+	{
+		FakeLink link = new();
+		byte[] silentOpus = SpeakerReports.SilentOpusFrame.ToArray();
+		using BluetoothSession session = new(link)
+		{
+			PreciseWaitFactory = () => new TickWait(_ => { }),
+			Speaker = new SpeakerAudioSender(new FakeOpusEncoder()),
+			SpeakerLatchIdleThreshold = 6,
+			SpeakerUnlatchQuietHapticsThreshold = 3
+		};
+
+		session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0))); // 6 encoded frames: ticks 0..5
+		Assert.True(SpinWait.SpinUntil(() => session.HapticsStreams == 1 && !session.IsHapticsStreaming, 3000));
+
+		List<byte[]> stream = link.Writes.Where(w => w[0] is 0x32 or 0x36).ToList();
+		Assert.Equal(6 + BluetoothSession.SilentReportsBeforeStop, stream.Count);
+		Assert.Equal(6, session.SpeakerReports);
+
+		// Ticks 0..5: encoded 0x36; ticks 6..10: quiet 0x36 filler while speaker silence climbs 1..5.
+		Assert.All(stream.Take(11), AssertValidSpeakerReport);
+		Assert.All(stream.Skip(6).Take(5),
+			w => Assert.Equal(silentOpus, w.AsSpan(SpeakerReports.OpusOffset, SpeakerReports.OpusFrameBytes).ToArray()));
+
+		// Tick 11: quietSpeakerReports reaches 6 with quietHapticsReports >= 3 -> downgrades to 0x32(0x20).
+		Assert.All(stream.Skip(11), AssertValidHapticsReport);
+		for (int i = 1; i < stream.Count; i++)
+		{
+			Assert.Equal(unchecked((byte)(stream[i - 1][10] + 1)), stream[i][10]);
+		}
+	}
+
+	[Fact]
+	public void SessionWithSpeaker_ActiveHaptics_DelaysUnlatchPastIdleThreshold()
+	{
+		FakeLink link = new();
+		using BluetoothSession session = new(link)
+		{
+			Speaker = new SpeakerAudioSender(new FakeOpusEncoder()),
+			SpeakerLatchIdleThreshold = 6,
+			SpeakerUnlatchQuietHapticsThreshold = 3
+		};
+		session.PreciseWaitFactory = () => new TickWait(tick =>
+		{
+			if (tick is 10 or 11 or 12)
+			{
+				PushHapticsFrame(session);
+			}
+		});
+
+		session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0))); // 6 encoded frames: ticks 0..5
+		Assert.True(SpinWait.SpinUntil(() => session.HapticsStreams == 1 && !session.IsHapticsStreaming, 3000));
+
+		List<byte[]> stream = link.Writes.Where(w => w[0] is 0x32 or 0x36).ToList();
+		Assert.Equal(1, session.HapticsStreams);
+		Assert.Equal(6, session.SpeakerReports);
+
+		// Active haptics on ticks 10..12 hold the stream on 0x36 past tick 11 until ticks 13..14 stay quiet too;
+		// unlatch happens on tick 15 (the 3rd consecutive silent haptics report).
+		Assert.True(stream.Count > 16);
+		Assert.All(stream.Take(15), AssertValidSpeakerReport);
+		Assert.All(stream.Skip(15), AssertValidHapticsReport);
+		for (int i = 1; i < stream.Count; i++)
+		{
+			Assert.Equal(unchecked((byte)(stream[i - 1][10] + 1)), stream[i][10]);
+		}
+	}
+
+	[Fact]
+	public void SessionWithSpeaker_NewSpeakerAudioBeforeIdleThreshold_ResetsTimerAndStaysLatched()
+	{
+		FakeLink link = new();
+		using BluetoothSession session = new(link)
+		{
+			Speaker = new SpeakerAudioSender(new FakeOpusEncoder()),
+			SpeakerLatchIdleThreshold = 6,
+			SpeakerUnlatchQuietHapticsThreshold = 3
+		};
+		session.PreciseWaitFactory = () => new TickWait(tick =>
+		{
+			if (tick == 10)
+			{
+				session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0)));
+			}
+		});
+
+		session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0))); // ticks 0..5
+		Assert.True(SpinWait.SpinUntil(() => session.HapticsStreams == 1 && !session.IsHapticsStreaming, 3000));
+
+		List<byte[]> stream = link.Writes.Where(w => w[0] is 0x32 or 0x36).ToList();
+		Assert.Equal(1, session.HapticsStreams);
+		Assert.Equal(12, session.SpeakerReports);
+
+		// Second burst at tick 10 resets the idle timer (never drops to 0x32 at tick 11).
+		// Ticks 10..15 encoded, ticks 16..20 quiet 0x36, tick 21 steps down to 0x32(0x20).
+		Assert.True(stream.Count > 22);
+		Assert.All(stream.Take(21), AssertValidSpeakerReport);
+		Assert.All(stream.Skip(21), AssertValidHapticsReport);
+		for (int i = 1; i < stream.Count; i++)
+		{
+			Assert.Equal(unchecked((byte)(stream[i - 1][10] + 1)), stream[i][10]);
+		}
+	}
+
+	[Fact]
+	public void SessionWithSpeaker_AfterIdleUnlatch_NewSpeakerAudioRelatchesTo0x36()
+	{
+		FakeLink link = new();
+		byte[] silentOpus = SpeakerReports.SilentOpusFrame.ToArray();
+		using BluetoothSession session = new(link)
+		{
+			Speaker = new SpeakerAudioSender(new FakeOpusEncoder()),
+			SpeakerLatchIdleThreshold = 6,
+			SpeakerUnlatchQuietHapticsThreshold = 3
+		};
+		session.PreciseWaitFactory = () => new TickWait(tick =>
+		{
+			if (tick == 14)
+			{
+				session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0)));
+			}
+		});
+
+		session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0))); // ticks 0..5
+		Assert.True(SpinWait.SpinUntil(() => session.HapticsStreams == 1 && !session.IsHapticsStreaming, 3000));
+
+		List<byte[]> stream = link.Writes.Where(w => w[0] is 0x32 or 0x36).ToList();
+		Assert.Equal(1, session.HapticsStreams);
+		Assert.Equal(12, session.SpeakerReports);
+
+		// 0..10: initial latched 0x36; 11..13: unlatched 0x32; 14..24: re-latched 0x36; 25..: unlatched 0x32.
+		Assert.True(stream.Count > 26);
+		Assert.All(stream.Take(11), AssertValidSpeakerReport);
+		Assert.All(stream.Skip(11).Take(3), AssertValidHapticsReport);
+		Assert.All(stream.Skip(14).Take(11), AssertValidSpeakerReport);
+		Assert.All(stream.Skip(14).Take(6),
+			w => Assert.All(w.AsSpan(SpeakerReports.OpusOffset, SpeakerReports.OpusFrameBytes).ToArray(), b => Assert.Equal(0xAB, b)));
+		Assert.All(stream.Skip(20).Take(5),
+			w => Assert.Equal(silentOpus, w.AsSpan(SpeakerReports.OpusOffset, SpeakerReports.OpusFrameBytes).ToArray()));
+		Assert.All(stream.Skip(25), AssertValidHapticsReport);
+		for (int i = 1; i < stream.Count; i++)
+		{
+			Assert.Equal(unchecked((byte)(stream[i - 1][10] + 1)), stream[i][10]);
+		}
+	}
+
+	[Fact]
+	public void SessionLogsSpeakerLatchAndUnlatchTransitions()
+	{
+		System.Collections.Concurrent.ConcurrentQueue<string> latchLines = new();
+		System.Collections.Concurrent.ConcurrentQueue<string> unlatchLines = new();
+		void OnLine(string line)
+		{
+			if (line.StartsWith("bt: speaker latch ->", StringComparison.Ordinal))
+			{
+				latchLines.Enqueue(line);
+			}
+			else if (line.StartsWith("bt: speaker unlatch ->", StringComparison.Ordinal))
+			{
+				unlatchLines.Enqueue(line);
+			}
+		}
+		Kopru.Core.Diagnostics.AppLog.Written += OnLine;
+		try
+		{
+			FakeLink link = new();
+			using BluetoothSession session = new(link)
+			{
+				Speaker = new SpeakerAudioSender(new FakeOpusEncoder()),
+				SpeakerLatchIdleThreshold = 6,
+				SpeakerUnlatchQuietHapticsThreshold = 3
+			};
+			session.PreciseWaitFactory = () => new TickWait(tick =>
+			{
+				if (tick == 14)
+				{
+					session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0)));
+				}
+			});
+
+			session.PushSpeakerAudio(FourChannel(2800, _ => (3000, 3000, 0)));
+			Assert.True(SpinWait.SpinUntil(() => session.HapticsStreams == 1 && !session.IsHapticsStreaming, 3000));
+		}
+		finally
+		{
+			Kopru.Core.Diagnostics.AppLog.Written -= OnLine;
+		}
+
+		Assert.True(latchLines.Count >= 2, $"expected >= 2 latch lines, got {latchLines.Count}");
+		Assert.All(latchLines, line => Assert.Equal("bt: speaker latch -> 0x36(0x50)", line));
+		Assert.Equal(2, unlatchLines.Count);
+		Assert.All(unlatchLines, line => Assert.Equal("bt: speaker unlatch -> 0x32(0x20) (idle 0 s)", line));
+	}
+
+	[Fact]
+	public void SessionLogsDelayedUnlatchElapsedSeconds()
+	{
+		System.Collections.Concurrent.ConcurrentQueue<string> unlatchLines = new();
+		void OnLine(string line)
+		{
+			if (line.StartsWith("bt: speaker unlatch ->", StringComparison.Ordinal))
+			{
+				unlatchLines.Enqueue(line);
+			}
+		}
+
+		Kopru.Core.Diagnostics.AppLog.Written += OnLine;
+		try
+		{
+			FakeLink link = new();
+			using BluetoothSession session = new(link)
+			{
+				Speaker = new SpeakerAudioSender(new FakeOpusEncoder()),
+				SpeakerLatchIdleThreshold = 6,
+				SpeakerUnlatchQuietHapticsThreshold = 3
+			};
+			session.PreciseWaitFactory = () => new TickWait(tick =>
+			{
+				if (tick < 100)
+				{
+					PushHapticsFrame(session);
+				}
+			});
+
+			session.PushSpeakerAudio(FourChannel(480 * 3, _ => (3000, 3000, 0)));
+			Assert.True(SpinWait.SpinUntil(() => session.HapticsStreams == 1 && !session.IsHapticsStreaming, 3000));
+		}
+		finally
+		{
+			Kopru.Core.Diagnostics.AppLog.Written -= OnLine;
+		}
+
+		Assert.Contains(unlatchLines, l => l == "bt: speaker unlatch -> 0x32(0x20) (idle 1 s)");
 	}
 
 	[Fact]
