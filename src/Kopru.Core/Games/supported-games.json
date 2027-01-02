@@ -2390,7 +2390,7 @@
       "name": "Wuthering Waves",
       "exe": [],
       "steamAppId": 3513350,
-      "haptics": false,
+      "haptics": true,
       "adaptiveTriggers": true,
       "exeConfidence": null,
       "notes": "Added from PCGamingWiki; exe name unknown"
